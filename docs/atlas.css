@@ -880,3 +880,42 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #filmFullNote{position:absolute;right:var(--frame);top:calc(clamp(18px,4vh,58px) + 42px);max-width:82%;font-size:13px;color:#e4eaf2;background:#080c14e8;padding:7px 12px;z-index:2}
 @media(max-width:740px) and (orientation:portrait){#filmFullNote{top:55px}}
 @media(max-width:360px){#cinema .filmTop{gap:5px}.filmTop>span{font-size:18px}#cinema .filmTop select{max-width:34vw}}
+
+/* Small work images share a stable canvas so changing selections never moves the chart. */
+.workPreview{
+ display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;align-self:center;
+ width:100%;aspect-ratio:152/110;background:#12161e;
+}
+.workPreview img{display:block;width:100%;height:100%;min-height:0;object-fit:contain;opacity:0}
+.workPreview.loaded img{opacity:1}
+.onmap #tip{max-width:min(290px,calc(100% - 20px));padding:12px 14px;animation:none;overflow-wrap:anywhere}
+.onmap #tip[hidden]{display:none}
+.onmap #tip:not([hidden]):has(.workPreview){
+ display:grid;grid-template-columns:clamp(100px,11vw,152px) minmax(0,1fr);align-items:center;
+ gap:14px;padding:7px 15px 7px 7px;width:min(398px,calc(100% - 20px));max-width:none;
+ background:#090c13f7;border:1px solid #ffffff26;box-shadow:0 10px 30px #0004
+}
+#tip .tipWords{padding:5px 0;min-width:0}
+#tip .tipWords b,#tip .tipWords small{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+#tip .tipWords b{font:550 16px/1.22 Pre,sans-serif;letter-spacing:-.02em;-webkit-line-clamp:3}
+#tip .tipWords small{font-size:13px;line-height:1.4;-webkit-line-clamp:2;color:#bfc6d4}
+#tip .tipWords small:first-of-type{margin-top:6px;color:#e0e5ee}
+#peerBoard .peerSummary{margin-bottom:12px;min-width:0}
+#peerBoard .peerSummary:has(.workPreview){
+ display:grid;grid-template-columns:clamp(122px,11vw,152px) minmax(0,1fr);
+ column-gap:clamp(14px,1.6vw,26px);grid-template-rows:auto 1fr;align-items:start
+}
+#peerBoard button.workPreview{grid-row:1/3;background:#11151d;align-self:start}
+#peerBoard button.workPreview:is(:hover,:focus-visible){outline:1px solid #ff8966;outline-offset:3px}
+#peerBoard .peerSummary .peerMeta{overflow-wrap:anywhere;word-break:normal}
+@media(max-width:650px){
+ #peerBoard .peerSummary:has(.workPreview){grid-template-columns:clamp(86px,26vw,124px) minmax(0,1fr);column-gap:12px}
+ #peerBoard .peerSummary .peerWork{flex-wrap:wrap;gap:4px 9px}
+ #peerBoard .peerSummary .peerWork button{max-width:100%;font-size:17px}
+ #peerBoard .peerSummary .peerWork span{font-size:15px}
+}
+@media(max-width:520px){
+ .onmap #tip:not([hidden]):has(.workPreview){grid-template-columns:30% minmax(0,1fr);gap:10px}
+ #tip .tipWords b{font-size:14px;-webkit-line-clamp:2}
+ #tip .tipWords small{font-size:12px;-webkit-line-clamp:1}
+}

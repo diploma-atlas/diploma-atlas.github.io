@@ -202,6 +202,7 @@ function label5(q,used,hot){
  let list=q.filter(a=>a.opacity>.5&&(a.r===hot||a.r.title.length<25&&(!hot||a.r.codes===hot.codes))).sort((a,b)=>Number(b.r===hot)-Number(a.r===hot)||a.r.id.localeCompare(b.r.id));
  let n=small?4:Math.min(32,Math.round(W*H/36000));
  for(let {x,y,r} of list){
+ if(r===hover?.r&&!hover.w)continue;
  let name=r.title.slice(0,35),sz=r===hot?15:13;ctx.font=font(sz,500);let w=ctx.measureText(name).width+12
  if(!room(x,y-16,w,22))continue;
  ctx.globalAlpha=.91;ctx.fillStyle='#080a0eda';ctx.fillRect(x-w/2,y-27,w,22);txt(name,x,y-16,sz,480,'#fff');used.push([x,y-16,w,22]);hits.unshift({r,x,y:y-16,w})
@@ -725,11 +726,99 @@ function hit(x,y){
  let k=Math.hypot(dx,dy);if(t.pin&&k<13)return t;if(k<=best){best=k;found=t}}
  return found
 }
-function move(e){if(e.buttons||!D||mouse3.size||flatGoal||camGoal)return;let [x,y]=d3.pointer(e,cv),h=hit(x,y);
+// A single index of small WebP files, keyed by the catalogue UID.
+// Reuse URLs for adjacent points. Only decode previews that are actually used.
+let previewBytes,previewTask;
+const previewOffsets=new Map(),previewURLs=new Map();
+function primePreviews(){
+ if(previewTask||location.protocol==='file:'||navigator.connection?.saveData)return;
+ previewTask=fetch('./previews.bin',{priority:'low'}).then(async response=>{
+  if(!response.ok)throw Error('No preview pack');
+  const bytes=await response.arrayBuffer(),view=new DataView(bytes);
+  if(view.getUint32(0)!==0x44415431)throw Error('Unknown preview pack');
+  const n=view.getUint32(4,true);
+  let off=8+n*8;
+  for(let i=0;i<n;i++){
+   const uid=view.getUint32(8+8*i,true),len=view.getUint32(12+8*i,true);
+   if(off+len>bytes.byteLength)throw Error('Short preview pack');
+   previewOffsets.set(uid,[off,len]);off+=len
+  }
+  previewBytes=bytes
+ }).catch(()=>previewOffsets.clear())
+}
+function previewURL(r){
+ if(!previewBytes)return;
+ const key=r.uid,cached=previewURLs.get(key);
+ if(cached){previewURLs.delete(key);previewURLs.set(key,cached);return cached}
+ const loc=previewOffsets.get(parseInt(key,16));
+ if(!loc)return;
+ const [off,len]=loc,url=URL.createObjectURL(new Blob([new Uint8Array(previewBytes,off,len)],{type:'image/webp'}));
+ previewURLs.set(key,url);
+ if(previewURLs.size>96){
+  const oldest=previewURLs.keys().next().value;
+  URL.revokeObjectURL(previewURLs.get(oldest));previewURLs.delete(oldest)
+ }
+ return url
+}
+function showPreview(host,r,asButton=false){
+ if(!r?.cover||r.source==='target')return;
+ const item=document.createElement(asButton?'button':'span'),photo=new Image();
+ item.dataset.preview=r.uid;
+ item.className='workPreview';
+ if(asButton){
+  item.type='button';item.dataset.peergo=r.uid;
+  item.setAttribute('aria-label',r.title+' · 이 작품을 기준으로 보기')
+ }else item.setAttribute('aria-hidden','true');
+ photo.alt='';photo.referrerPolicy='no-referrer';photo.decoding='sync';
+ item.append(photo);host.prepend(item);
+ const current=()=>item.isConnected&&!item.closest('[hidden]');
+ const remote=()=>{
+  if(current()&&!photo.hasAttribute('src'))photo.src=r.cover
+ };
+ photo.onload=()=>item.classList.add('loaded');
+ photo.onerror=()=>{
+  if(!current())return;
+  if(photo.src.startsWith('blob:')){photo.src=r.cover;return}
+  item.remove()
+ };
+ const url=previewURL(r);
+ if(url){photo.src=url;return}
+ // The visitor can hover before the pack arrives. Keep the caption usable
+ // immediately and only request an external image for a stable selection.
+ if(previewTask&&!previewBytes)previewTask.then(()=>{
+  if(!current()||photo.naturalWidth)return;
+  const local=previewURL(r);
+  if(local)photo.src=local
+ });
+ setTimeout(remote,navigator.connection?.saveData?420:180)
+}
+function placeTip(t,x,y){
+ const w=t.offsetWidth,h=t.offsetHeight,pad=10,dx=19;
+ const left=x+dx+w<=W-pad?x+dx:x>=w+dx+pad?x-w-dx:clamp3(x-w/2,pad,W-w-pad);
+ const side=left>x||left+w<x;
+ const top=side?y-h*.48:y>h+24?y-h-16:y+16;
+ t.style.left=Math.round(left)+'px';
+ t.style.top=Math.round(clamp3(top,pad,H-h-pad))+'px'
+}
+
+
+function move(e){
+ if(e.buttons||!D||mouse3.size||flatGoal||camGoal)return;
+ const [x,y]=d3.pointer(e,cv),h=hit(x,y),t=id('tip');
  if(mode=='xy'&&orbiting&&h?.r)deferOrbit3();
- if(h?.r!==hover?.r||h?.k!==hover?.k){hover=h;topicHover=h?.k||'';requestPaint()}
- cv.style.cursor=h?'pointer':'grab';let t=id('tip');t.hidden=!h;
- if(h){let r=h.r;t.innerHTML=r?'<b>'+esc(r.title)+'</b><small>'+esc(part(r))+'</small>'+((mode=='xy'?cam.k:tr.k)>=1.3&&r.subtags?'<small>'+Object.keys(r.subtags).slice(0,3).map(t=>D.branches[t][0]).join(' · ')+'</small>':'')+(mode=='land'&&regions?'<small>'+[...r.codes].map(k=>T[k][0]).join(' · ')+'</small>':'')+(mode=='xy'&&h.raw?'<small>'+h.raw.map((v,i)=>(curve=='PCA'?'PC'+(i+1):trio()[i])+' '+(curve=='PCA'?v.toFixed(2):v>0?'있음':'없음')).join('　')+'</small>':''):'<b>'+T[h.k][0]+'</b><small>'+count(valid,h.k)+'편 · '+pct(count(valid,h.k),valid.length)+'</small>';t.style.left=Math.min(W-t.offsetWidth-7,x+17)+'px';t.style.top=(y>H-t.offsetHeight-16?y-t.offsetHeight-13:y+14)+'px'}}
+ const changed=h?.r!==hover?.r||h?.k!==hover?.k;
+ if(changed){hover=h;topicHover=h?.k||'';requestPaint()}
+ cv.style.cursor=h?'pointer':'grab';
+ if(!h){t.hidden=true;return}
+ if(changed||t.hidden){
+  const r=h.r;
+  const content=r?'<b>'+esc(r.title)+'</b><small>'+esc(part(r))+'</small>'+((mode=='xy'?cam.k:tr.k)>=1.3&&r.subtags?'<small>'+Object.keys(r.subtags).slice(0,3).map(t=>D.branches[t][0]).join(' · ')+'</small>':'')+(mode=='land'&&regions?'<small>'+[...r.codes].map(k=>T[k][0]).join(' · ')+'</small>':'')+(mode=='xy'&&h.raw?'<small>'+h.raw.map((v,i)=>(curve=='PCA'?'PC'+(i+1):trio()[i])+' '+(curve=='PCA'?v.toFixed(2):v>0?'있음':'없음')).join('　')+'</small>':''):'<b>'+T[h.k][0]+'</b><small>'+count(valid,h.k)+'편 · '+pct(count(valid,h.k),valid.length)+'</small>';
+  t.innerHTML='<div class="tipWords">'+content+'</div>';
+  if(r)showPreview(t,r);
+  t.hidden=false
+ }
+ placeTip(t,x,y)
+}
 function cleanHover(){hover=null;topicHover='';id('tip').hidden=true;requestPaint()}
 // Keep input targets separate from rendered transforms. Use elapsed time for similar
 // response on 60 Hz and high refresh displays. The D3 target preserves its cursor anchor.
@@ -881,7 +970,7 @@ function indexBranches(){
 }
 function coverOf(r){
  if(r.source=='target')return '';
- if(!r.cover)return '<p class="coverFallback">등록된 대표 이미지가 없습니다. 기관 원문에서 영상을 확인할 수 있습니다.</p>';
+ if(!r.cover)return '<p class="coverFallback">미리보기 이미지가 없습니다. 기관 원문에서 작품을 확인해 주세요.</p>';
  return '<figure class="projectCover"><a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer"><img referrerpolicy="no-referrer" decoding="async" src="'+esc(r.cover)+'" alt="'+esc(r.title)+' 작품 이미지"><span hidden>이미지를 불러올 수 없습니다. 기관 원문에서 보기</span></a><figcaption>'+esc(S[r.source])+' · '+r.year+'　'+esc(r.author)+'</figcaption></figure>'
 }
 document.addEventListener('error',e=>{
@@ -1125,10 +1214,11 @@ function selectPeer(i){
  for(const line of id('peerBoard').querySelectorAll('[data-peerline]'))line.classList.toggle('bright',+line.dataset.peerline===i);
  const terms=(t,r)=>(t.length===1?r.evidence?.[t]:r.subtags?.[t])?.slice(0,2).join(' · ')||'';
  const diff=(a,b)=>a.filter(t=>!b.includes(t)).map(peerName).join(' · ')||'없음';
- section.innerHTML='<div class="peerWork"><button data-peergo="'+d.uid+'">'+esc(d.title)+'</button><span>'+Math.round(score*100)+'점</span></div><div class="peerMeta">'+esc(S[d.source])+' · '+d.year+'　'+esc(d.author)+'</div><div class="peerProof"><div><span>공통 '+shared.length+'개</span><span>기준작</span><span>비교작</span></div>'+
+ section.innerHTML='<div class="peerSummary"><div class="peerWork"><button data-peergo="'+d.uid+'">'+esc(d.title)+'</button><span>'+Math.round(score*100)+'점</span></div><div class="peerMeta">'+esc(S[d.source])+' · '+d.year+'　'+esc(d.author)+'</div></div><div class="peerProof"><div><span>공통 '+shared.length+'개</span><span>기준작</span><span>비교작</span></div>'+
  join(shared,t=>'<div><b style="color:'+T[t[0]][2]+'">'+peerName(t)+'</b><span>'+esc(terms(t,root))+'</span><span>'+esc(terms(t,d))+'</span></div>')+
  '</div><p>기준작에만　'+esc(diff(peer.basis,tags))+'<br>비교작에만　'+esc(diff(tags,peer.basis))+'</p>'+
  '<button class="peerVisit" data-peergo="'+d.uid+'">이 작품을 기준으로 보기</button>'
+ showPreview(section.querySelector('.peerSummary'),d,true)
 }
 
 function drawPeers(){
@@ -1631,7 +1721,7 @@ function filmDraw(){
 
 async function init(){
  let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
- await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();startMap()
+ await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();startMap();primePreviews()
 }
 
 let netMetric='n',netPreview='';

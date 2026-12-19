@@ -9,7 +9,7 @@ assert.deepEqual(readdirSync('docs').sort(),allowed);
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
- if(!/\.(ttf|woff2|png)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(raw.toString()),f);
+ if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
  if(f!=='sw.js')hash.update(f).update(raw);
 }
@@ -23,6 +23,21 @@ for(const r of dataset.rows){
  assert(Object.keys(r).every(k=>keys.has(k))&&!ids.has(r.uid));
  ids.add(r.uid);
 }
+const pack=readFileSync('docs/previews.bin');
+assert.equal(pack.toString('ascii',0,4),'DAT1');
+const expected=new Set(dataset.rows.filter(r=>r.cover).map(r=>parseInt(r.uid,16)));
+const n=pack.readUInt32LE(4);
+let pos=8+n*8;
+for(let i=0;i<n;i++){
+ const uid=pack.readUInt32LE(8+i*8),len=pack.readUInt32LE(12+i*8);
+ assert(expected.delete(uid),'Unexpected or repeated thumbnail UID');
+ assert.equal(pack.toString('ascii',pos,pos+4),'RIFF');
+ assert.equal(pack.toString('ascii',pos+8,pos+12),'WEBP');
+ assert.equal(pack.readUInt32LE(pos+4)+8,len);
+ pos+=len;
+}
+assert.equal(pos,pack.length);
+assert.equal(expected.size,0,'Missing thumbnails');
 const m=JSON.parse(read('manifest.webmanifest'));
 assert(m.start_url==='./'&&m.scope==='./');
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
