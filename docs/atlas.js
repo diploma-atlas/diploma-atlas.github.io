@@ -903,6 +903,7 @@ function zoomTo(k,x=cx,y=cy){
  else sel.transition().duration(460).ease(d3.easeCubicOut).call(zoom.transform,to,[cx,cy])
 }
 function startMap(){
+ primePreviews();
  // Respect direct input, including an early pause, year pick, zoom or filter.
  for(const event of ['pointerdown','keydown','wheel','click','change'])document.addEventListener(event,cancelIntroPlay,{capture:true,passive:true,once:true});
  input3();zoom=d3.zoom().touchable(()=>true).filter(e=>mode!='xy'&&mode!='split'&&(!e.ctrlKey||e.type=='wheel')&&!e.button).scaleExtent([.65,18]).wheelDelta(e=>-clamp3(e.deltaY*(e.deltaMode?22:1),-290,290)*(e.ctrlKey?.0101:.0021)).on('start',beginFlat).on('zoom',setFlat).on('end',endFlat);
@@ -1721,7 +1722,7 @@ function filmDraw(){
 
 async function init(){
  let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
- await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();startMap();primePreviews()
+ await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();startMap()
 }
 
 let netMetric='n',netPreview='';
