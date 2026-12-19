@@ -1208,3 +1208,15 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #other .gradeBar button small{margin-left:6px;color:#a2acbe;font-size:.87em;font-weight:400;font-variant-numeric:tabular-nums}
 #other .gradeBar button[aria-pressed=true] small{color:inherit}
 .recordUrl{overflow-wrap:anywhere;font-size:13px}
+
+#cinema .filmBar #filmColors{white-space:nowrap;flex:none;transition:color .2s}
+#cinema #filmColors[aria-pressed=true]{color:white;text-decoration:underline;text-underline-offset:5px}
+#cinema .filmBar #filmSeek{min-width:0}
+
+#other .auditTable{width:100%;min-width:620px;font-variant-numeric:tabular-nums}
+#other .auditTable td,#other .auditTable th{text-align:right;white-space:nowrap}
+#other .auditTable th:first-child{text-align:left;font-weight:450}
+#other .auditTable button:hover,#other .auditTable button:focus-visible{color:var(--accent)}
+#other .auditTable tbody tr:first-child{color:white;background:#ffffff08}
+#other .auditMore summary{padding:18px 0;cursor:pointer}
+#other .auditMore{margin:14px 0}

@@ -57,6 +57,18 @@ for(const [key,b] of Object.entries(dataset.branches)){
  const group=corpus.filter(r=>r.subtags[key]);
  assert.deepEqual(b.slice(2),[group.length,group.filter(r=>r.codes.includes(key[0])).length,new Set(group.map(r=>r.source)).size,new Set(group.map(r=>r.year)).size],key);
 }
+const review=dataset.audit.validation.labels;
+const tested=dataset.rows.filter(r=>Object.hasOwn(review,r.uid));
+assert.equal(tested.length,Object.keys(review).length);
+assert.equal(new Set(tested.map(r=>r.id)).size,tested.length);
+assert.equal(new Set(tested.map(r=>r.source)).size,30);
+assert.equal(tested.length,144);
+for(const r of tested){
+ const v=review[r.uid];
+ assert(r.words&&v.why);
+ assert([...v.main].every(k=>Object.hasOwn(dataset.themes,k)));
+ assert(v.sub.every(t=>Object.hasOwn(dataset.branches,t)&&v.main.includes(t[0])));
+}
 const pack=readFileSync('docs/previews.bin');
 assert.equal(pack.toString('ascii',0,4),'DAT1');
 const expected=new Set(dataset.rows.filter(r=>r.cover).map(r=>parseInt(r.uid,16)));
