@@ -804,13 +804,19 @@ function primePreviews(){
   previewBytes=bytes
  }).catch(()=>previewOffsets.clear())
 }
+function previewBlob(r){
+ const loc=previewOffsets.get(parseInt(r.uid,16));
+ if(!previewBytes||!loc)return;
+ const [off,len]=loc;
+ return new Blob([new Uint8Array(previewBytes,off,len)],{type:'image/webp'})
+}
 function previewURL(r){
  if(!previewBytes)return;
  const key=r.uid,cached=previewURLs.get(key);
  if(cached){previewURLs.delete(key);previewURLs.set(key,cached);return cached}
- const loc=previewOffsets.get(parseInt(key,16));
- if(!loc)return;
- const [off,len]=loc,url=URL.createObjectURL(new Blob([new Uint8Array(previewBytes,off,len)],{type:'image/webp'}));
+ const blob=previewBlob(r);
+ if(!blob)return;
+ const url=URL.createObjectURL(blob);
  previewURLs.set(key,url);
  if(previewURLs.size>96){
   const oldest=previewURLs.keys().next().value;
@@ -2050,7 +2056,7 @@ function focusPoint(r){
 }
 
 
-function go(k){unthread();clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
+function go(k){archiveObserver?.disconnect();archiveObserver=null;unthread();clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
  stop();closeDrawer();tab=k;filters(false);window.scrollTo(0,0);
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.dataset.go==tab))
  document.body.classList.toggle('onmap',k=='map');document.body.classList.remove('comparing');if(k=='map'){deferOrbit3(0);openMap();filtered('restore');return}
@@ -2199,8 +2205,90 @@ function trend(){
 }
 const searchIn=(a,q)=>a.filter(r=>[r.id,r.title,r.author,r.school,r.studio,r.year,...[...r.codes].map(k=>T[k].slice(0,2).join(' ')),S[r.source],matchedWords(r),...(r.subtags?Object.keys(r.subtags).map(t=>D.branches[t][0]+' '+D.branches[t][1]):[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
 function archive(){
- html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 경향으로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 색인</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론 검색" aria-label="색인 검색">'+select('source','전체 기관',Object.entries(S))+select('year','전체 연도',yearlist.map(y=>[y,y]).concat([['a','2021–25'],['b','2022–26']]))+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+select('pool','전체 표본',D.audit?.probes[f.pool]?[...pools.slice(1),[f.pool,poolName()]]:pools.slice(1))+'<button class="quiet" data-reset="1">초기화</button></div><div class="row"><span class="meta" id="listcount"></span><button class="txlink" data-go="map">지도 보기</button></div>'+skyGuide()+''+'<div class="projectlist" id="results"></div>')
+ html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 경향으로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 색인</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론 검색" aria-label="색인 검색">'+select('source','전체 기관',Object.entries(S))+select('year','전체 연도',yearlist.map(y=>[y,y]).concat([['a','2021–25'],['b','2022–26']]))+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+select('pool','전체 표본',D.audit?.probes[f.pool]?[...pools.slice(1),[f.pool,poolName()]]:pools.slice(1))+'<button class="quiet" data-reset="1">초기화</button></div>'+archiveTools()+skyGuide()+'<div id="results"></div>')
  id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results()
+}
+const archiveKey='diploma-atlas.archive.layout';
+let archiveLayout='list',archiveObserver;
+try{if(localStorage.getItem(archiveKey)==='grid')archiveLayout='grid'}catch{}
+const initialLayout=new URLSearchParams(location.search).get('layout');
+if(['grid','list'].includes(initialLayout))archiveLayout=initialLayout;
+function archiveTools(){
+ const view=(value,label,path)=>'<button data-layout="'+value+'" aria-controls="results" aria-pressed="'+(value===archiveLayout)+'"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>'+label+'</button>';
+ return '<div class="archiveTools"><span class="meta" id="listcount" aria-live="polite"></span><div role="group" aria-label="색인 보기 방식">'+
+  view('list','목록','M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10')+
+  view('grid','썸네일','M1.5 1.5h5v5h-5zM9.5 1.5h5v5h-5zM1.5 9.5h5v5h-5zM9.5 9.5h5v5h-5z')+
+  '</div><button class="txlink" data-go="map">지도 보기</button></div>'
+}
+function switchArchive(layout){
+ if(layout===archiveLayout)return;
+ // Keep the first visible work in sight when switching deep in the index.
+ const bar=$('.archiveTools'),root=id('results'),edge=bar.getBoundingClientRect().bottom;
+ let anchor;
+ if(root.getBoundingClientRect().top<edge){
+  const tiles=root.querySelectorAll('[data-work]');
+  for(const tile of tiles)if(tile.getBoundingClientRect().bottom>edge+12){anchor=tile.dataset.work;break}
+ }
+ archiveLayout=layout;
+ try{localStorage.setItem(archiveKey,layout)}catch{}
+ for(const b of bar.querySelectorAll('[data-layout]'))b.setAttribute('aria-pressed',String(b.dataset.layout===layout));
+ if(initialLayout){
+  const url=new URL(location.href);url.searchParams.set('layout',layout);history.replaceState(history.state,'',url)
+ }
+ clearStars();results();
+ if(anchor){
+  const tile=root.querySelector('[data-work="'+anchor+'"]');
+  if(tile)window.scrollBy(0,tile.getBoundingClientRect().top-edge)
+ }
+}
+function printTile(r){
+ return '<button class="printTile" data-work="'+r.uid+'"><span class="plate" data-plate="'+r.uid+'">'+(r.cover?'':'이미지 없음')+'</span>'+
+  '<span class="printMeta">'+esc(S[r.source])+' · '+r.year+'</span><b>'+esc(r.title)+'</b>'+
+  '<small>'+esc(r.author)+'</small>'+wordNote(r)+'</button>'
+}
+// Only decode works near the viewport. Each tile owns its URL until load,
+// independent of the map's small, rotating hover cache.
+async function loadPlate(host){
+ const r=by[host.dataset.plate];
+ if(!r?.cover)return;
+ await previewTask;
+ if(!host.isConnected||tab!=='list')return;
+ const img=new Image(),blob=previewBlob(r);
+ img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+ const url=blob?URL.createObjectURL(blob):'';
+ img.onload=()=>{if(url)URL.revokeObjectURL(url);img.classList.add('ready')};
+ img.onerror=()=>{
+  if(url&&img.src===url){URL.revokeObjectURL(url);img.src=r.cover;return}
+  host.textContent='이미지 없음'
+ };
+ host.replaceChildren(img);
+ img.src=url||r.cover
+}
+function showPrints(works,root){
+ let shown=0;
+ const more=document.createElement('button');
+ more.className='secondary more';more.textContent='50편 더 보기';
+ root.append(more);
+ const observer=new IntersectionObserver(entries=>{
+  if(!root.isConnected||observer!==archiveObserver||tab!=='list')return;
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting)continue;
+   observer.unobserve(target);
+   if(target===more)append();else loadPlate(target)
+  }
+ },{rootMargin:'450px 0px'});
+ archiveObserver=observer;
+ function append(){
+  const end=Math.min(works.length,shown?shown+50:limit);
+  if(shown>=end)return;
+  const batch=document.createElement('template');
+  batch.innerHTML=join(works.slice(shown,end),printTile);
+  for(const plate of batch.content.querySelectorAll('[data-plate]'))observer.observe(plate);
+  more.before(batch.content);shown=end;limit=Math.max(limit,end);
+  if(shown<works.length){more.textContent=fmt(Math.min(50,works.length-shown))+'편 더 보기';observer.observe(more)}else more.remove()
+ }
+ more.onclick=append;
+ append()
 }
 function matchedWords(r){
  const g=D.audit?.probes[f.pool];if(!g)return '';
@@ -2213,6 +2301,11 @@ function wordNote(r){
 }
 function results(){
  let a=searchIn(rows,listQuery);html('listcount',fmt(a.length)+'편'+(f.school?'　'+esc(f.school):'')+(f.omit?'　멘드리시오 제외':''));
+ archiveObserver?.disconnect();archiveObserver=null;
+ const root=id('results'),grid=archiveLayout==='grid';
+ root.className=grid?'printGrid':'projectlist';
+ $('#other .skyGuide').hidden=grid;
+ if(grid&&a.length){root.replaceChildren();showPrints(a,root);return}
  html('results',join(a.slice(0,limit),r=>'<button data-work="'+r.uid+'" class="result"><small>'+r.id+'</small><b>'+esc(r.title)+wordNote(r)+'</b><small>'+esc(r.author)+'</small><small>'+S[r.source]+'　'+r.year+'</small><small class="constellation">'+skyRow(r)+'</small></button>')+(a.length>limit?'<button class="secondary more" data-more="1">50편 더 보기</button>':!a.length?'<p class="empty">조건에 맞는 작품이 없습니다.</p>':''))
 }
 function csv(){
@@ -2336,6 +2429,7 @@ document.addEventListener('click',e=>{
  if(d.line){trendKey=d.line;trend()}
  if(d.sub){sub=d.sub;degree=study='';noUsi=false;trend()}
  if(d.exclude){noUsi=!noUsi;if(study=='USI')study='';trend()}
+ if(d.layout)switchArchive(d.layout);
  if(d.csv)csv();if(d.more){limit+=50;results()}
 
  if(d.combo){mode='land';focus3=null;lock=null;f=defaults();f.topic=d.combo;show.mine=true;go('map');mode=='xy'?reset3():zoomTo(1)}

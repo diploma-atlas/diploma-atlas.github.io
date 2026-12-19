@@ -1118,3 +1118,62 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 @media(prefers-reduced-motion:no-preference){
  #rowPreview .workPreview{transition:opacity 90ms ease-out}
 }
+
+/* Index contact sheet */
+.archiveTools{
+ position:sticky;top:0;z-index:3;background:var(--paper);
+ display:flex;align-items:center;gap:clamp(18px,2.6vw,42px);
+ padding:5px 0 8px;flex-wrap:wrap;row-gap:0;
+}
+.archiveTools .meta{flex:1 1 auto;min-width:0}
+.archiveTools [role=group]{display:flex;gap:20px}
+.archiveTools button{position:relative;min-height:38px;font-size:14px;letter-spacing:-.02em}
+.archiveTools [data-layout]{color:var(--faint);gap:7px}
+.archiveTools [data-layout]::after{
+ content:"";position:absolute;inset:auto 0 0;height:1px;background:var(--red);
+ transform:scaleX(0);transition:transform .22s ease;
+}
+#other .archiveTools [aria-pressed=true]{color:white}
+.archiveTools [aria-pressed=true]::after{transform:scaleX(1)}
+.printGrid{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));
+ gap:30px clamp(13px,1.4vw,24px);align-items:start;padding-top:16px
+}
+.printGrid .more,.printGrid .empty{grid-column:1/-1}
+.printTile{
+ display:block;width:100%;min-width:0;text-align:left;white-space:normal;
+ overflow-wrap:anywhere;line-height:1.32;scroll-margin-top:70px
+}
+.printTile .plate{
+ display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr);
+ aspect-ratio:152/110;overflow:hidden;background:#11141b;color:var(--faint);
+ font-size:13px;font-weight:420
+}
+.printTile img{width:100%;height:100%;object-fit:contain;opacity:0}
+.printTile img.ready{opacity:1}
+.printTile .printMeta,.printTile small{
+ display:block;color:var(--faint);font-size:12px;font-weight:430;letter-spacing:0;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.printTile .printMeta{margin:11px 0 4px}
+.printTile b{
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+ overflow:hidden;font-size:15px;letter-spacing:-.02em;font-weight:530
+}
+.printTile small{margin-top:4px}
+.printTile:is(:hover,:focus-visible) .plate{outline:1px solid #ff997e;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .printTile img{transition:opacity .2s ease,transform .35s cubic-bezier(.2,.65,.3,1)}
+ .printTile:is(:hover,:focus-visible) img{transform:scale(.965)}
+}
+@media(max-width:620px){
+ .printGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 12px}
+ .archiveTools,.archiveTools [role=group]{gap:12px}
+ .archiveTools [data-layout]{gap:5px}
+ .archiveTools button{font-size:13px}
+ .printTile b{font-size:14px}
+}
+@media(max-width:365px){.archiveTools svg{display:none}}
+#results .result{scroll-margin-top:65px}
+#results.projectlist .result{animation-name:fade}
+.archiveTools button[aria-pressed=false]::after{transition:none}
