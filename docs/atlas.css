@@ -1204,3 +1204,7 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 .gradeBar p{max-width:65em;color:#c1c9d6;line-height:1.75;word-break:keep-all;margin:8px 0}
 @media(max-width:700px){.gradeBar{font-size:13px;gap:1px 16px;margin:14px 0 0}.gradeBar strong{margin-right:4px}.gradeBar details{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.gradeBar button:after,.gradeBar button{transition:none}}
+
+#other .gradeBar button small{margin-left:6px;color:#a2acbe;font-size:.87em;font-weight:400;font-variant-numeric:tabular-nums}
+#other .gradeBar button[aria-pressed=true] small{color:inherit}
+.recordUrl{overflow-wrap:anywhere;font-size:13px}

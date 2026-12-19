@@ -9,13 +9,13 @@ assert.deepEqual(readdirSync('docs').sort(),allowed);
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
- if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):raw.toString()),f);
+ if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
  if(f!=='sw.js')hash.update(f).update(raw);
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
-const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap grade tier awardUrl'.split(' '));
+const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap grade tier awardUrl archiveUrl'.split(' '));
 assert.deepEqual(Object.keys(dataset).sort(),'themes sources pca checks hold audit branches branchStats rows'.split(' ').sort());
 const ids=new Set();
 for(const r of dataset.rows){
@@ -25,7 +25,11 @@ for(const r of dataset.rows){
  else assert(!r.umap);
  if(r.grade){
   assert(['S','A','B','C'].includes(r.grade));
-  assert(r.grade==='C'||r.award);
+  assert(r.grade==='C'||r.award||(r.grade==='B'&&['RIBA','BauNetz'].includes(r.source)));
+  if(r.archiveUrl)assert(new URL(r.archiveUrl).origin==='https://gradthesis.sciarc.edu'&&r.source==='SCIArc');
+  if(['AIK','Shinyoung'].includes(r.source))assert.equal(r.grade,r.award==='대상'?'S':'A');
+  if(!r.award&&['BauNetz','RIBA'].includes(r.source))assert.equal(r.grade,'B');
+  if(!r.award&&r.source==='USI')assert.equal(r.grade,'C');
   assert(r.title&&r.author&&r.year>=2021&&r.year<=2026);
   for(const url of [r.url,r.awardUrl].filter(Boolean))assert.equal(new URL(url).protocol,'https:');
   if(!r.words)assert(!r.codes&&!r.pc&&!Object.keys(r.subtags).length);
@@ -40,7 +44,8 @@ for(const r of dataset.rows){
  ids.add(r.uid);
 }
 const stageRecords=dataset.rows.filter(r=>r.grade);
-assert.equal(new Set(stageRecords.map(r=>r.source)).size,15);
+assert.equal(stageRecords.length,dataset.rows.length);
+assert.equal(new Set(stageRecords.map(r=>r.source)).size,Object.keys(dataset.sources).length);
 assert.equal(new Set(stageRecords.map(r=>r.source+'|'+r.id)).size,stageRecords.length);
 assert(stageRecords.some(r=>r.source==='GSAPP'));
 const main=dataset.rows.filter(r=>r.main);
