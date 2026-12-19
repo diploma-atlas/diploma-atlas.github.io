@@ -60,8 +60,8 @@ function finishIntro(){
  if(!introPending)return;
  cancelIntroPlay();
  if(play||mode!=='land'||tab!=='map'||!regions||f.year||!id('drawer').hidden||id('finder').open)return;
- // Only the first hold is short. From 2021 onward keep the ordinary year clock.
- play=setTimeout(()=>{play=setInterval(tick,2100/speed);tick()},300);playLabel()
+ // Let the final aurora frame finish before changing the active year.
+ play=setTimeout(()=>{play=setInterval(tick,2100/speed);tick()},0);playLabel()
 }
 function stop(){cancelIntroPlay();clearInterval(play);play=null;playLabel()}
 function tick(dir=1){
@@ -81,7 +81,8 @@ function size(){
 }
 function moveUnderline(){let el=$('#modes .active');if(!el)return;id('modeLine').style.cssText='width:'+el.offsetWidth+'px;transform:translateX('+el.offsetLeft+'px)'}
 function layout(kind='filter'){
- unthread();
+ const followDesign=!!constellation?.root.localDesign;
+ if(!followDesign||!['land','xy'].includes(mode))unthread();
  if(!W)return;
  endDawn();if(kind==='boot'&&mode==='land'&&regions&&!reduce)dawn=-1;
  document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode==mode);b.setAttribute('aria-pressed',b.dataset.mode==mode)})
@@ -95,6 +96,7 @@ function layout(kind='filter'){
  if(priorCurve)$('[data-curve="'+curve+'"]')?.focus({preventScroll:true});if(prev)$('[data-axis="'+prev+'"]')?.focus({preventScroll:true})
  }
  }else tools3()
+ if(mode==='xy'||(mode==='land'&&followDesign))refreshDesignLinks();
  id('ties').hidden=mode!='net';document.body.classList.toggle('networking',mode=='net');
  cv.hidden=mode=='net'||(mode=='split'&&!spatial);
  if(mode=='split')makeComparison()
@@ -318,8 +320,9 @@ function drawStars(){
   btn.setAttribute('aria-label',btn.title);btn.firstChild.textContent=level==='map'?'세부 담론':'담론 목록'
  }
  if(three)drawGridLabels(proj,reveal,used);
- if(constellation){hideBranches();drawThreads(now)}
- if(three||mode==='land')markDesign(proj,used,flight,reveal);
+ const designXY=three||mode==='land'?projectDesign(proj,flight,reveal):null;
+ if(constellation){hideBranches();drawThreads(now,designXY)}
+ if(designXY)markDesign(designXY,used);
  if(constellation)return;
  if(magnify>=1.3&&!projecting)semanticZoom(q,used,now,magnify);else hideBranches();
  if(!inMotion&&(magnify>=3.2||hot||!id('topicLayer').childElementCount))label5(q,used,hot);if(hot&&hot.source!='target'&&drawn.has(hot.uid)){let pt=drawn.get(hot.uid);ctx.globalAlpha=1;circle(pt.x,pt.y,8,null,flare,1.6);circle(pt.x,pt.y,2.6,flare)}
@@ -750,7 +753,7 @@ function begin5(){mountRegions();let hint=document.createElement('div');hint.id=
  document.addEventListener('pointerdown',e=>{if(!id('filterbody').hidden&&!e.target.closest('#controls'))filters(false);if(e.target===cv){anim=null;stop();requestPaint()}})
  cv.addEventListener('wheel',()=>{anim=null;stop()},{passive:true})
  document.addEventListener('keydown',e=>{
- if(e.key=='Escape'){if(id('drawer').hidden&&id('filterbody').hidden&&!id('finder').open)unthread(true);if(!id('filterbody').hidden)id('filters').focus();filters(false);if(id('drawer').hidden)stop()}
+ if(e.key=='Escape'&&!e.defaultPrevented){if(id('drawer').hidden&&id('filterbody').hidden&&!id('finder').open)unthread(true);if(!id('filterbody').hidden)id('filters').focus();filters(false);if(id('drawer').hidden)stop()}
  if(tab!='map'||!id('drawer').hidden||id('finder').open||e.target.closest('input,select,button'))return
  if(e.code=='Space'&&mode!='split'){e.preventDefault();auto()}
  if(mode!='split'&&(e.key=='['||e.key==']')){stop();tick(e.key=='['?-1:1)}
@@ -965,7 +968,7 @@ function startMap(){
  d3.select(cv).call(zoom).on('mousemove',move).on('mouseleave',cleanHover).on('click',e=>{if(mode=='xy'&&performance.now()<skipClick)return;let h=hit(...d3.pointer(e,cv));if(h?.locate){locateDesign();return}if(h?.r?.localDesign){go('personal');return}if(h?.r){if(mode=='xy'){halt3();focus3=h.r}else if(mode=='land')lock=h.r;cv.focus({preventScroll:true});details(h.r)}else if(h?.k)theme(h.k);else if(mode=='xy'||mode=='land'){focus3=lock=null;requestPaint()}});
  id('plus').onclick=()=>mode=='xy'?zoom3(1.4):zoomFlat(1.5);
  id('minus').onclick=()=>mode=='xy'?zoom3(1/1.4):zoomFlat(1/1.5);
- id('home').onclick=()=>{unthread();lock=null;mode=='xy'?reset3():zoomTo(1)};id('play').onclick=auto;id('clear').onclick=reset;
+ id('home').onclick=()=>{if(!constellation?.root.localDesign)unthread();lock=null;mode=='xy'?reset3():zoomTo(1)};id('play').onclick=auto;id('clear').onclick=reset;
  id('filters').onclick=()=>filters(id('filterbody').hidden);
  id('loading').hidden=true;begin5();size();boot=false;filtered('boot');new ResizeObserver(size).observe(field);
 }
@@ -976,6 +979,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b||!z
  if('year'in d){stop();setFilter('year',+d.year||'')}
  if(d.layer){if(d.layer=='mine'){lock=null;focus3=null}show[d.layer]=!show[d.layer];panel();paint()}
  if(d.mode)setMode(d.mode);if(d.curve){curve=d.curve;setMode('xy','axis')}
+ if(d.relink){designLinked=true;refreshDesignLinks()}
  if(d.reset)reset();if(d.go)go(d.go);if(d.work)details(by[d.work]);if(d.theme)theme(d.theme);
 });
 
@@ -2260,7 +2264,7 @@ function find(){
 function search(){if(!zoom)return;stop();closeDrawer();id('search').value='';id('finder').showModal();find();id('search').focus()}
 id('close').onclick=id('shade').onclick=closeDrawer;id('about').onclick=()=>zoom&&about();id('read').onclick=guide;id('pickall').onclick=sample;
 id('searchOpen').onclick=search;id('esc').onclick=()=>id('finder').close();id('search').oninput=find;
-document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeDrawer();filters(false)}if(e.key=='/'&&!e.target.matches('input,select,textarea')){e.preventDefault();search()}if(e.key=='Enter'&&e.target==id('search')){e.preventDefault();$('#found .result')?.click()}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!id('drawer').hidden){e.preventDefault();closeDrawer();filters(false)}if(e.key=='/'&&!e.target.matches('input,select,textarea')){e.preventDefault();search()}if(e.key=='Enter'&&e.target==id('search')){e.preventDefault();$('#found .result')?.click()}});
 document.addEventListener('change',e=>{let k=e.target.dataset.select;if(k=='study'){study=e.target.value;if(study=='USI')noUsi=false;trend()}if(k=='degreeStudy'){degree=e.target.value;trend()}});
 document.addEventListener('click',e=>{
  let b=e.target.closest('[data-line],button');if(!b||!zoom)return;let d=b.dataset;
@@ -2471,30 +2475,66 @@ function organizeWork(r){
  const values=mode==='xy'&&tab==='map'&&spaceMode()?catalog3?.get(r.uid)?.raw:null;
  id('peerSlot').insertAdjacentHTML('afterend',(values?infoRow(lensNames[curve],spaceValue(values)):'')+infoRow('분류 자료',r.kind));
 }
-let constellation=null;
+let constellation=null,designLinked=true,designRanking=null;
 function unthread(reset=false){
  if(!constellation)return;
+ if(reset&&constellation.root.localDesign)designLinked=false;
  constellation=null;id('linkedWorks')?.remove();document.body.classList.remove('hasLinks');
  cleanHover();lock=null;
  if(reset&&tab==='map'&&mode==='land')zoomTo(1)
 }
 function showConstellation(r,lens){
  if(!peerIndex)peerIndex=createPeerIndex();
- const {top}=scorePeers(r,lens);
  stop();endDawn();halt3();focus3=lock=null;focusArea=branchHot='';f=defaults();mode='land';
  go('map');
- const plotted=new Map(pts.map(d=>[d.id,d]));
- const root=r.localDesign?r:plotted.get(r.id);
- if(!root){details(r,lens);return}
- const links=top.map(m=>({...m,point:plotted.get(m.d.id)}));
+ if(r.localDesign){
+  designLinked=true;personalDraft.lens=lens;refreshDesignLinks()
+ }else{
+  const plotted=new Map(pts.map(d=>[d.id,d])),root=plotted.get(r.id);
+  if(!root){details(r,lens);return}
+  const links=scorePeers(r,lens).top.map(m=>({...m,point:plotted.get(m.d.id)}));
+  mountThreads(r,root,lens,links)
+ }
+ if(!constellation)return;
+ const points=[constellation.root,...constellation.visible.map(m=>m.point)];
+ const [x0,x1]=d3.extent(points,p=>p.mx),[y0,y1]=d3.extent(points,p=>p.my);
+ zoomTo(clamp3(1.75/Math.max(.1,x1-x0,y1-y0),.84,3.8),cx+rx*(x0+x1)/2,cy+ry*(y0+y1)/2)
+}
+// Use the same scores as the design page. Changing the 3D projection changes
+// where an endpoint is drawn, never the meaning or rank of a match.
+function refreshDesignLinks(){
+ if(!mine3||!mineVisible||!designLinked||!['land','xy'].includes(mode)||designUnavailable()){
+  if(constellation?.root.localDesign)unthread();
+  return
+ }
+ const requested=personalDraft.lens;
+ const lens=peerProfile(mine3,requested).length?requested:peerTags(mine3).length?'all':'base';
+ if(!peerIndex)peerIndex=createPeerIndex();
+ if(designRanking?.r!==mine3||designRanking.lens!==lens){
+  designRanking={r:mine3,lens,matches:scorePeers(mine3,lens).results}
+ }
+ const candidates=new Map(valid.map(r=>[r.id,r]));
+ const plotted=new Map(mode==='xy'?list3.map(({r})=>[r.id,r]):pts.map(r=>[r.id,r]));
+ const links=[];
+ for(const m of designRanking.matches){
+  if(!candidates.has(m.d.id))continue;
+  links.push({...m,d:candidates.get(m.d.id),point:plotted.get(m.d.id)});
+  if(links.length===12)break
+ }
+ mountThreads(mine3,mine3,lens,links)
+}
+function mountThreads(r,root,lens,links){
  const visible=links.filter(m=>m.point);
  const points=[root,...visible.map(m=>m.point)];
- constellation={root,r,lens,links,visible,set:new Set(points),start:performance.now(),selected:null};
- const rail=document.createElement('section');
+ const previous=constellation?.root===root?constellation:null,now=performance.now();
+ const starts=new Map(visible.map(({point},i)=>[point.uid,previous?.starts.get(point.uid)??now+45*i]));
+ constellation={root,r,lens,links,visible,set:new Set(points),starts,selected:null,markers:[]};
+ const rail=id('linkedWorks')||document.createElement('section');
  rail.id='linkedWorks';rail.setAttribute('aria-label','건축적 근접성');
- document.body.classList.add('hasLinks');id('controls').prepend(rail);
+ document.body.classList.add('hasLinks');if(!rail.isConnected)id('controls').prepend(rail);
+ const year=f.year?yearsText()+' · ':'';
  rail.innerHTML='<button class="anchorWork" title="'+esc(r.title)+'">'+esc(r.title)+'</button>'+
- '<div class="linkStatus"><span>'+peerAxes.find(a=>a[0]===lens)[1]+' · '+visible.length+'편 연결</span><button id="linkList">목록'+(links.length!==visible.length?' '+links.length+'편':'')+'</button><button id="unlink">연결 해제</button></div>'+
+ '<div class="linkStatus"><span>'+year+peerAxes.find(a=>a[0]===lens)[1]+' · '+visible.length+'편 연결</span><button id="linkList">목록'+(links.length!==visible.length?' '+links.length+'편':'')+'</button><button id="unlink">연결 해제</button></div>'+
  '<div class="threadRail">'+join(visible,(m,i)=>'<button data-rank="'+i+'" data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'</span><small>'+Math.round(m.score*100)+'점</small></button>')+'</div>';
  $('.anchorWork').onclick=()=>r.localDesign?go('personal'):details(r,lens);
  id('unlink').onclick=()=>unthread(true);
@@ -2503,45 +2543,48 @@ function showConstellation(r,lens){
   el.onmouseenter=el.onfocus=()=>{if(constellation){constellation.selected=visible[+el.dataset.rank].point;requestPaint()}};
   el.onmouseleave=el.onblur=()=>{if(constellation){constellation.selected=null;requestPaint()}}
  }
- const [x0,x1]=d3.extent(points,p=>p.mx),[y0,y1]=d3.extent(points,p=>p.my);
- zoomTo(clamp3(1.75/Math.max(.1,x1-x0,y1-y0),.84,3.8),cx+rx*(x0+x1)/2,cy+ry*(y0+y1)/2);
  requestPaint()
 }
 function threadList(){
  const {r,lens,links,visible}=constellation;
  drawer('건축적 근접성','<h2>'+esc(r.title)+'</h2><p>'+peerAxes.find(a=>a[0]===lens)[1]+' 기준 · '+links.length+'편 중 '+visible.length+'편 연결</p>'+
- '<p>선은 기준작과 공통 항목이 있는 작품을 잇습니다. 선의 길이는 근접도와 무관합니다.'+(visible.length<links.length?' 대범주 좌표가 없는 작품은 이 목록에만 표시합니다.':'')+'</p>'+peerRows(links))
+ '<p>현재 탐색 조건에서 근접도가 높은 최대 12편을 고릅니다. 선의 길이는 근접도와 무관합니다.'+(visible.length<links.length?' 현재 지도에 좌표가 없는 작품은 이 목록에만 표시합니다.':'')+'</p>'+peerRows(links))
 }
 function peerRows(links){
- return '<div class="matchList">'+join(links,m=>'<button data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'<small>'+esc(S[m.d.source])+' · '+m.d.year+('point' in m&&!m.point?' · 좌표 없음':'')+'<br>'+esc(m.shared.map(peerName).join(' · '))+'</small></span><b>'+Math.round(m.score*100)+'점</b></button>')+'</div>'
+ return '<div class="matchList">'+join(links,m=>'<button data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'<small>'+esc(S[m.d.source])+' · '+m.d.year+('point' in m&&!m.point?' · 현재 좌표 없음':'')+'<br>'+esc(m.shared.map(peerName).join(' · '))+'</small></span><b>'+Math.round(m.score*100)+'점</b></button>')+'</div>'
 }
 function threadTip(r){
  if(!constellation||!r)return '';
  const m=constellation.visible.find(a=>a.point===r);
  return m?'<small class="peerNumber">근접도 '+Math.round(m.score*100)+'점 · '+esc(m.shared.map(peerName).join(' · '))+'</small>':''
 }
-function drawThreads(now){
- const {root,visible,selected,start}=constellation;
- const x=X(root.mx),y=Y(root.my),focus=selected||hover?.r;
- const nodes=[{r:root,x,y}],parts=[];
- ctx.save();ctx.globalAlpha=1;
+function drawThreads(now,designXY){
+ const {root,visible,selected,starts}=constellation;
+ const origin=root.localDesign?designXY:screen.get(root.uid);
+ if(!origin){constellation.markers=[];return}
+ const {x,y}=origin,focus=selected||hover?.r;
+ const nodes=root.localDesign?[]:[{r:root,x,y}],parts=[];
+ ctx.save();
  visible.forEach(({point:r,score},i)=>{
-  const a=X(r.mx),b=Y(r.my),active=r===focus;
-  const t=reduce?1:clamp3((now-start-45*i)/560);
+  // Use the exact frame after camera projection, axis morph and collision offsets.
+  const star=screen.get(r.uid);
+  if(!star||star.leaving)return;
+  const {x:a,y:b,raw,opacity}=star,active=r===focus;
+  const t=reduce?1:clamp3((now-starts.get(r.uid))/560);
   if(t<1)requestPaint();
   const u=1-(1-t)**3;
+  ctx.globalAlpha=opacity;
   line(x,y,x+(a-x)*u,y+(b-y)*u,active?'#ff926f':'rgba(221,234,255,'+(.32+score*.43)+')',active?1.3:.8);
-  if(t>.5)nodes.push({r,x:a,y:b,active});
-  parts.push(active)
+  if(t>.5&&opacity>.05&&inside(a,b))nodes.push({r,x:a,y:b,raw,active,opacity:opacity*(2*t-1)});
+  parts[i]=active
  });
  const labels=id('linkedWorks').querySelectorAll('[data-rank]');
- labels.forEach((b,i)=>{if(parts[i]!==b.classList.contains('lit'))b.classList.toggle('lit',parts[i])});
+ labels.forEach((b,i)=>{if(!!parts[i]!==b.classList.contains('lit'))b.classList.toggle('lit',!!parts[i])});
  constellation.markers=nodes;
- nodes.slice().reverse().forEach(({r,x,y,active})=>{
-  if(r.localDesign)return;
+ nodes.slice().reverse().forEach(({r,x,y,active,opacity=1})=>{
   const base=r===root,c=base||active?flare:'#f6faff';
-  circle(x,y,base?8:active?6:4,'#060910',c,base?1.2:.8);circle(x,y,base?3.5:2,c);
-
+  ctx.globalAlpha=opacity;
+  circle(x,y,base?8:active?6:4,'#060910',c,base?1.2:.8);circle(x,y,base?3.5:2,c)
  });
  ctx.restore()
 }
@@ -2765,7 +2808,7 @@ function personalPage(){
   html('designMatches','<h2>건축적 근접성</h2><p>공통 항목이 있는 '+fmt(results.length)+'편 중 '+top.length+'편 · '+(lens==='base'?'대범주':'세부 항목')+' 기준</p>'+peerRows(top));
   id('designLens').onchange=e=>{draft.lens=e.target.value;refresh()};
   if(point.codes||peerTags(point).length){
-   const launch=document.createElement('button');launch.textContent='입체에서 보기';launch.className='primary';launch.onclick=openMySpace;
+   const launch=document.createElement('button');launch.textContent='입체에서 보기';launch.className='primary';launch.onclick=()=>openMySpace(lens);
    $('#designActions .designButtons').append(launch)
   }
   if(id('designMap'))id('designMap').onclick=()=>{syncDesign(draft,true);showConstellation(mine3,lens)}
@@ -2815,7 +2858,7 @@ function renderAxes(){
   rare:'<label>변화 기준 <select aria-label="희소성 변화 기준" id="rareSpan">'+[2021,2022].map(y=>choose(y,y+'–'+(y+4),yearsStart)).join('')+'</select></label>',
   cluster:''
  }[active]||'';
- const mine=designControl();
+ const mine=mine3?'<div class="designToggles">'+designControl()+'</div>':'';
  html('axes','<div class="lensRow">'+join(options,([k,t])=>'<button data-curve="'+k+'" aria-pressed="'+(active===k)+'" class="'+(active===k?'active':'')+'">'+t+'</button>')+'</div>'+
   '<select id="lensMenu" aria-label="입체 분류">'+join(options,([k,t])=>choose(k,t,active))+'</select>'+
   (extra?'<div class="lensOptions">'+extra+'</div>':'')+mine);
@@ -2938,6 +2981,8 @@ function spaceValue(raw){
 // The local design lives independently of the temporary peer links and year filters.
 let lastDesignPixel=null;
 function syncDesign(draft,show=false){
+ designRanking=null;
+ if(show||!mine3)designLinked=true;
  const current=draft?.chosen?.size?designPoint(draft):null;
  if(!current){mine3=localMarker=lastDesignPixel=null;mineVisible=false;return}
  if(!mine3||show)mineVisible=true;
@@ -2965,7 +3010,8 @@ function designUnavailable(){
 function designControl(){
  if(!mine3)return '';
  const missing=designUnavailable();
- return '<button id="myPoint" aria-pressed="'+(!missing&&mineVisible)+'">'+(missing?'설계 표시 조건':mineVisible?'설계 숨기기':'설계 표시')+'</button>'
+ const relink=mineVisible&&!missing?'<button class="relinkDesign" data-relink="1">근접작 연결</button>':'';
+ return relink+'<button id="myPoint" aria-pressed="'+(!missing&&mineVisible)+'">'+(missing?'설계 표시 조건':mineVisible?'설계 숨기기':'설계 표시')+'</button>'
 }
 function toggleDesign(){
  const reason=designUnavailable();
@@ -2974,6 +3020,7 @@ function toggleDesign(){
  }
  mineVisible=!mineVisible;lastDesignPixel=null;
  if(!mineVisible&&constellation?.root.localDesign)unthread();
+ if(mineVisible&&designLinked)refreshDesignLinks();
  cleanHover();
  if(mode==='xy')renderAxes();else tools3();
  id('myPoint')?.focus({preventScroll:true})
@@ -2985,14 +3032,17 @@ function locateDesign(){
  }else zoomTo(tr.k,cx+mine3.mx*rx,cy+mine3.my*ry);
  cleanHover()
 }
-function markDesign(project,used,flight,reveal){
+function projectDesign(project,flight,reveal){
  if(!mine3||!mineVisible||designUnavailable()){lastDesignPixel=null;return}
- const three=mode==='xy',raw=three?localMarker.raw:null;
+ const three=mode==='xy';
  let [x,y]=three?project(localMarker.v):[X(mine3.mx),Y(mine3.my)];
  if(flight?.design&&reveal<1){
   x=tieMix(flight.design.x,x,reveal);y=tieMix(flight.design.y,y,reveal)
  }
- lastDesignPixel={x,y};
+ lastDesignPixel={x,y};return lastDesignPixel
+}
+function markDesign({x,y},used){
+ const three=mode==='xy',raw=three?localMarker.raw:null;
  const small=W<=800,top=small?(three?(H<711?213:255):217):H<700?120:150;
  const bottom=H-(small?167:98),off=x<9||x>W-9||y<9||y>H-9;
  const right=W-(small?22:42),left=small?14:Math.min(W*.28,340);
@@ -3047,8 +3097,8 @@ function readSpace(){
   '<h3>현재 표시한 작품</h3><p>현재 조건의 '+fmt(rows.length)+'편 중 '+fmt(list3.length)+'편입니다. '+(curve==='rare'?'대범주가 2개 미만인':'세부 항목이 없는')+' 작품은 제외합니다. 연도와 탐색 조건은 표시할 작품만 바꿉니다. 겹침 분리는 같은 좌표의 별을 조금씩 벌립니다.</p>'+
   '<p>별에 마우스를 올리거나 눌러서 값을 확인하세요. 드래그로 회전하고 휠로 확대합니다.</p><button data-returnscene="1" class="primary">이 지도로 돌아가기</button></div>')
 }
-function openMySpace(){
- syncDesign(personalDraft,true);
+function openMySpace(lens){
+ personalDraft.lens=lens;syncDesign(personalDraft,true);
  stop();closeDrawer();filters(false);focus3=lock=null;focusArea=branchHot='';f=defaults();
  mode='xy';curve=peerTags(mine3).length?'cluster':'PCA';cam=rad3();go('map');
 }

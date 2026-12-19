@@ -1075,3 +1075,33 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 @media(min-width:801px) and (max-height:640px){
  #field[data-mapmode=xy] #mapHint span{display:none}
 }
+
+/* The link list and the map share the same selection in both projections. */
+.hasLinks #field[data-mapmode=xy] #mapHint,.hasLinks .relinkDesign{display:none!important}
+#field #axes .designToggles{display:flex;gap:15px;align-items:center}
+#field #axes .designToggles button{font:500 13px Pre,Arial,sans-serif;color:#d0d8e7}
+#field #axes .designToggles .relinkDesign{color:#ff9878}
+.hasLinks #field[data-mapmode=xy] #key3:not([hidden]){top:auto!important;bottom:calc(var(--base) + 188px);display:block;left:var(--pad);right:auto}
+.hasLinks #field[data-mapmode=xy] #key3 button{display:none}
+.hasLinks #field[data-mapmode=xy] #key3 select{display:block;font-size:13px;background-color:#090d17;color:white}
+@media(min-width:801px){
+ .hasLinks #field[data-mapmode=xy]+#controls #linkedWorks{display:flex;flex-direction:column;max-height:calc(100% - 112px)}
+ .hasLinks #field[data-mapmode=xy]+#controls #linkedWorks :is(.anchorWork,.linkStatus){flex:none}
+ .hasLinks #field[data-mapmode=xy]+#controls .threadRail{max-height:none;min-height:0}
+ .hasLinks #field[data-mapmode=xy]:has(#key3:not([hidden]))+#controls #linkedWorks{max-height:calc(100% - 177px)}
+}
+@media(max-width:800px){
+ #mapPage #field[data-mapmode=xy]:has(.lensOptions) #mapHint{top:calc(var(--logo) + 205px)}
+ #field #axes .designToggles{grid-column:2;grid-row:1;gap:10px}
+ #field #axes .designToggles button{font-size:12px}
+ .hasLinks #field[data-mapmode=xy]+#controls #linkedWorks .anchorWork{display:none}
+ .hasLinks #field[data-mapmode=xy]+#controls #linkedWorks .linkStatus{margin-top:0;justify-content:space-between;gap:7px;font-size:12px}
+ .hasLinks #field[data-mapmode=xy] #key3:not([hidden]){display:none}
+}
+@media(max-width:365px){
+ #field #axes .designToggles{gap:6px}
+ #field #axes .designToggles button{font-size:11px}
+ #field #axes #lensMenu{min-width:110px}
+ #field[data-mapmode=land] #sceneTools:has(.relinkDesign){gap:8px}
+ #field[data-mapmode=land] #sceneTools:has(.relinkDesign) button{font-size:12px}
+}
