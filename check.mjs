@@ -9,13 +9,13 @@ assert.deepEqual(readdirSync('docs').sort(),allowed);
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
- if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(raw.toString()),f);
+ if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,''):raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
  if(f!=='sw.js')hash.update(f).update(raw);
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
-const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap'.split(' '));
+const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap tier awardUrl'.split(' '));
 assert.deepEqual(Object.keys(dataset).sort(),'themes sources pca checks hold audit branches branchStats rows'.split(' ').sort());
 const ids=new Set();
 for(const r of dataset.rows){
@@ -23,7 +23,21 @@ for(const r of dataset.rows){
  assert(Object.keys(r).every(k=>keys.has(k))&&!ids.has(r.uid));
  if(Object.keys(r.subtags).length)assert(r.umap?.length===3&&r.umap.every(Number.isFinite));
  else assert(!r.umap);
+ if(r.tier){
+  assert(['winner','mention','finalist','selected'].includes(r.tier)&&r.award);
+  for(const url of [r.url,r.awardUrl].filter(Boolean))assert.equal(new URL(url).protocol,'https:');
+  if(!r.words)assert(!r.codes&&!r.pc&&!Object.keys(r.subtags).length);
+ }
  ids.add(r.uid);
+}
+const main=dataset.rows.filter(r=>r.main);
+assert.equal(main.length,new Set(dataset.rows.map(r=>r.id)).size);
+assert.equal(main.length,new Set(main.map(r=>r.id)).size);
+const corpus=main.filter(r=>r.words);
+assert.deepEqual(dataset.branchStats.total,[corpus.length,...[1,2].map(n=>corpus.filter(r=>Object.keys(r.subtags).length>=n).length)]);
+for(const [key,b] of Object.entries(dataset.branches)){
+ const group=corpus.filter(r=>r.subtags[key]);
+ assert.deepEqual(b.slice(2),[group.length,group.filter(r=>r.codes.includes(key[0])).length,new Set(group.map(r=>r.source)).size,new Set(group.map(r=>r.year)).size],key);
 }
 const pack=readFileSync('docs/previews.bin');
 assert.equal(pack.toString('ascii',0,4),'DAT1');

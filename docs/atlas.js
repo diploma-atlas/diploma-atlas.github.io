@@ -13,10 +13,26 @@ const has=(r,k)=>[...k].every(c=>r.codes.includes(c)),count=(a,k)=>a.reduce((s,r
  select=(k,def,items,v=f[k])=>'<select aria-label="'+def+'" data-select="'+k+'">'+choose('',def,v)+join(items,kv=>choose(kv[0],kv[1],v))+'</select>',
  facet=(k,def,items)=>'<div class="facet '+(f[k]?'chosen':'')+'"><i>'+icon(k)+'</i>'+select(k,def,items)+'</div>';
 function base(a){let ids=new Set();return a.filter(r=>!ids.has(r.id)&&ids.add(r.id))}
-function matches(r,p=f){return (!p.year||p.year==r.year||(p.year=='a'&&r.year<=2025)||(p.year=='b'&&r.year>=2022))&&(!p.source||p.source==r.source)&&(!p.omit||r.source!='USI')&&(!p.school||p.school==r.school)&&(!p.degree||p.degree==r.level)&&(!p.pool||!!D.audit?.probes[p.pool]?.items[r.uid])&&(!p.topic||(p.topic=='none'?!r.codes:has(r,p.topic)))}
+function matches(r,p=f){return (!p.year||p.year==r.year||(p.year=='a'&&r.year<=2025)||(p.year=='b'&&r.year>=2022))&&(!p.source||p.source==r.source)&&(!p.omit||r.source!='USI')&&(!p.school||p.school==r.school)&&(!p.degree||p.degree==r.level)&&(!p.pool||(p.pool==='awards'?!!r.tier:r.tier===p.pool||!!D.audit?.probes[p.pool]?.items[r.uid]))&&(!p.topic||(p.topic=='none'?!r.codes:has(r,p.topic)))}
 
 let speed=1,cameraColor='white',showGrid=false,anim=null,screen=new Map(),splitPair=[2024,2025],divider=.5,splitData=[],stackData=[],display=0,changedYear=0,openFocus=null,boot=true,zoomTimer,oldMode,yearFrame=0;
-const pools=[['','전체 작품']];
+const selectionLabels={winner:'본상·우등',mention:'특별상·특별언급',finalist:'최종 후보',selected:'교내 선발·추천'};
+const pools=[['','전체 작품'],['awards','추가 수상·선정작'],...Object.entries(selectionLabels).map(([k,v])=>[k,'추가 · '+v])];
+const selections=new Map();
+function selectionText(r){
+ const a=selections.get(r.id)||[];
+ return a.map(m=>S[m.source]+' · '+m.award).join(' / ')
+}
+function selectionNote(r){
+ const text=selectionText(r);
+ const label=(selections.get(r.id)||[]).map(m=>(m.source===r.source?'':S[m.source]+' · ')+m.award).join(' / ');
+ return text?'<span class="selectionNote" title="'+esc(text)+'">'+esc(label)+'</span>':''
+}
+function selectionDetails(r){
+ const items=selections.get(r.id)||[];
+ return join(items,m=>infoRow(S[m.source]+' · '+m.year,m.award)+
+  (m.awardUrl||m.url!==r.url?'<p class="awardProof">'+link(m.awardUrl||m.url,S[m.source]+' 선정 근거')+'</p>':''))
+}
 const poolName=()=>D.audit?.probes[f.pool]?.name||pools.find(a=>a[0]==f.pool)?.[1]||'전체 작품', yearsText=()=>f.year=='a'?'2021–2025':f.year=='b'?'2022–2026':f.year||'2021–2026';
 const pulse=e=>{if(e&&!reduce)e.animate([{opacity:.35,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:305,easing:'ease-out'})}
 function filters(open){
@@ -426,7 +442,8 @@ function fitSourceKey(){
  }));
  const room=floor-top;
  el.style.top=(top+clamp3((room-134)/3,9,26))+'px';
- el.dataset.fit=room>=164?'full':room>=115?'tight':room>=85?'pair':'mini';
+ el.dataset.fit=Object.keys(S).length>6?(room>=128&&field.clientWidth>1000?'scroll':'mini'):room>=164?'full':room>=115?'tight':room>=85?'pair':'mini';
+ el.style.setProperty('--keyHeight',Math.max(68,room-42)+'px');
  if(room<51){el.style.top='auto';el.dataset.fit='corner'}
 }
 function watchSourceKey(){
@@ -443,7 +460,7 @@ function tools3(){syncRegions();hints();
  }
  if(before)$('[data-camera="'+before+'"]')?.focus({preventScroll:true})
  if(!id('key3').hidden){
- html('key3',join(Object.keys(S),k=>'<button data-src3="'+k+'" class="'+(f.source==k?'active':'')+'"><i class="d" style="background:'+palette3[k]+'"></i>'+S[k]+'</button>')+'<select aria-label="표시 기관">'+choose('','전체 기관',f.source)+join(Object.entries(S),([k,v])=>choose(k,v,f.source))+'</select>');
+ html('key3',join(Object.keys(S),k=>'<button data-src3="'+k+'" class="'+(f.source==k?'active':'')+'"><i class="d" style="background:'+palette3[k]+'"></i>'+S[k]+'</button>')+'<select aria-label="표시 기관" style="border-left:3px solid '+(palette3[f.source]||'transparent')+'">'+choose('','전체 기관',f.source)+join(Object.entries(S),([k,v])=>choose(k,v,f.source))+'</select>');
   $('#key3 select').onchange=e=>setFilter('source',e.target.value);fitSourceKey()
  }
 }
@@ -1114,15 +1131,15 @@ function branchDrawer(t,group=null){
  const [name,en,n,inside,ns,ny]=D.branches[t],parent=T[t[0]];
  const sample=group||all.filter(r=>r.main&&r.subtags?.[t]);
  const terms=[...new Set(sample.flatMap(r=>r.subtags[t]))].slice(0,8);
- drawer(parent[0]+'　/　'+parent[1],'<h2>'+name+'</h2><p>'+en+'</p><p>공개 설명문 3,880편 중 '+fmt(n)+'편 · '+pct(n,3880)+'<br>'+ns+'개 기관 · '+ny+'개 연도</p><p>검출 표현　'+esc(terms.join(' · '))+'</p><div class="actions"><button class="primary" data-readset="tag'+t+'">전체 '+fmt(n)+'편 색인</button><button class="secondary" data-mapbranch="'+t+'">지도에서 보기</button></div><p class="note">'+fmt(inside)+'편은 기존 ‘'+parent[0]+'’ 분류와 겹칩니다. 지도는 기존 좌표가 있는 작품만 표시합니다.</p><h3>'+(group?'지금 화면의 작품 '+sample.length+'편':'작품 예시')+'</h3>'+list(sample,group?sample.length:12))
+ drawer(parent[0]+'　/　'+parent[1],'<h2>'+name+'</h2><p>'+en+'</p><p>공개 설명·요약 '+fmt(D.branchStats.total[0])+'편 중 '+fmt(n)+'편 · '+pct(n,D.branchStats.total[0])+'<br>'+ns+'개 기관 · '+ny+'개 연도</p><p>검출 표현　'+esc(terms.join(' · '))+'</p><div class="actions"><button class="primary" data-readset="tag'+t+'">전체 '+fmt(n)+'편 색인</button><button class="secondary" data-mapbranch="'+t+'">지도에서 보기</button></div><p class="note">'+fmt(inside)+'편은 기존 ‘'+parent[0]+'’ 분류와 겹칩니다. 지도는 기존 좌표가 있는 작품만 표시합니다.</p><h3>'+(group?'지금 화면의 작품 '+sample.length+'편':'작품 예시')+'</h3>'+list(sample,group?sample.length:12))
 }
 function branchReport(){
  const [n,any,multi]=D.branchStats.total,[un,found]=D.branchStats.outside;
  const chooseTopic=join(K,k=>'<button data-branchparent="'+k+'" aria-pressed="'+(branchParent===k)+'" style="--tone:'+T[k][2]+'">'+T[k][0]+'</button>');
- return '<div class="report taxonomy"><h3>같은 담론 안에서 무엇이 다를까?</h3><p>다섯 기관의 공개 설명문 '+fmt(n)+'편을 '+Object.keys(D.branches).length+'개 세부 주제로 다시 검색했습니다. '+fmt(any)+'편에서 하나 이상, '+fmt(multi)+'편에서 둘 이상의 단서가 나왔습니다.</p>'+
+ return '<div class="report taxonomy"><h3>같은 담론 안에서 무엇이 다를까?</h3><p>공개 설명·요약 '+fmt(n)+'편을 '+Object.keys(D.branches).length+'개 세부 주제로 다시 검색했습니다. '+fmt(any)+'편에서 하나 이상, '+fmt(multi)+'편에서 둘 이상의 단서가 나왔습니다.</p>'+
  '<div class="topicChoices">'+chooseTopic+'</div><div id="branchTable">'+branchTable()+'</div>'+
  '<div class="branchNotes"><button data-readset="tagNew">기존 미분류 '+un+'편 중 새 단서가 나온 '+found+'편</button><button data-readset="tagEmpty">세부 표현 미검출 '+(n-any)+'편</button></div>'+
- '<p class="note">작품별 중복 분류를 허용합니다. 전체 건수는 공개 기록 3,900건 중 중복 18건과 본문이 없는 2편을 제외한 값입니다. 전시 주제와 설계 수법, 사회적 조건이 섞인 어휘 분류라서 출현 횟수를 설계의 의도나 완성도로 해석할 수 없습니다. 언어와 설명문 길이도 검출률에 영향을 줍니다.</p></div>'+
+ '<p class="note">작품별 중복 분류를 허용합니다. 전체 건수는 공개 기록 4,530건 중 중복 55건과 설명이 없는 127편을 제외한 값입니다. 전시 주제와 설계 수법, 사회적 조건이 섞인 어휘 분류라서 출현 횟수를 설계의 의도나 완성도로 해석할 수 없습니다. 언어와 설명문 길이도 검출률에 영향을 줍니다.</p></div>'+
  '<details class="priorStudy"><summary>이전 분류 실험과 검증 기록</summary>'+splitTopics()+'</details>'
 }
 function branchTable(){
@@ -1296,7 +1313,7 @@ function showPeers(r,lens,history=[]){
  if(!enabled.some(([v])=>v===lens))lens=enabled[0][0];
  peer={r,lens,history,enabled,pick:0};
  const board=document.createElement('div');board.id='peerBoard';
- board.innerHTML='<div class="peerIntro"><h3>건축적 근접성</h3><button class="peerBack" '+(history.length?'':'hidden')+'>이전 기준작</button></div><div class="peerChoices" role="group" aria-label="건축적 근접성 비교 기준">'+join(peerAxes,([v,title])=>'<button data-lenspeer="'+v+'" '+(enabled.some(e=>e[0]===v)?'':'disabled title="기준작에 해당 분류의 근거가 없습니다"')+'>'+title+'</button>')+'</div><div class="peerScope"></div><div class="peerPlot"></div><div class="peerMatch"></div><details class="peerHow"><summary>근접도 읽는 법</summary><p>본문이 있는 공개 대표작 3,880편에서 기준작과 같은 작품을 빼고, 선택한 항목을 하나 이상 공유한 작품을 찾습니다.</p><p>작품이 공유하는 표현의 가중치 합을 양쪽 표현의 합집합 가중치로 나눈 값입니다. 가중치는 1 + ln(3,881 ÷ (1 + 해당 작품 수))이며 드물게 나오는 표현에 더 큰 값을 줍니다. 계산은 선택한 기준에 속한 표현으로 한정됩니다.</p><p>동점은 공통 항목 수, 대범주 자카드 유사도, 기록 고유키 순으로 정렬합니다. 100점도 한 가지 표현만 같을 수 있습니다. 설계의 우열과 실제 평면의 유사성은 평가하지 않습니다.</p><p>지도와 별개로 중앙은 기준작, 중심에 가까울수록 높은 근접도입니다. 각도에는 의미가 없습니다. 희미한 점은 나머지 후보입니다. 밝은 별이나 제목을 선택해 두 작품의 근거를 확인하세요.</p></details>';
+ board.innerHTML='<div class="peerIntro"><h3>건축적 근접성</h3><button class="peerBack" '+(history.length?'':'hidden')+'>이전 기준작</button></div><div class="peerChoices" role="group" aria-label="건축적 근접성 비교 기준">'+join(peerAxes,([v,title])=>'<button data-lenspeer="'+v+'" '+(enabled.some(e=>e[0]===v)?'':'disabled title="기준작에 해당 분류의 근거가 없습니다"')+'>'+title+'</button>')+'</div><div class="peerScope"></div><div class="peerPlot"></div><div class="peerMatch"></div><details class="peerHow"><summary>근접도 읽는 법</summary><p>본문이 있는 공개 대표작 4,348편에서 기준작과 같은 작품을 빼고, 선택한 항목을 하나 이상 공유한 작품을 찾습니다.</p><p>작품이 공유하는 표현의 가중치 합을 양쪽 표현의 합집합 가중치로 나눈 값입니다. 가중치는 1 + ln(4,349 ÷ (1 + 해당 작품 수))이며 드물게 나오는 표현에 더 큰 값을 줍니다. 계산은 선택한 기준에 속한 표현으로 한정됩니다.</p><p>동점은 공통 항목 수, 대범주 자카드 유사도, 기록 고유키 순으로 정렬합니다. 100점도 한 가지 표현만 같을 수 있습니다. 설계의 우열과 실제 평면의 유사성은 평가하지 않습니다.</p><p>지도와 별개로 중앙은 기준작, 중심에 가까울수록 높은 근접도입니다. 각도에는 의미가 없습니다. 희미한 점은 나머지 후보입니다. 밝은 별이나 제목을 선택해 두 작품의 근거를 확인하세요.</p></details>';
  id('drawer').classList.add('withPeers');
  const holder=id('peerSlot');
  function relocate(){
@@ -1527,7 +1544,7 @@ function renderFamily(intro){
  const header='<div class="famTitle"><div><button class="famRoot" data-work="'+r.uid+'">'+esc(r.title)+'</button><p>'+esc(r.id+'　·　'+r.year+'　·　'+(S[r.source]))+'　·　'+(lens==='base'?'대범주':'세부 담론')+' '+basis.length+'개</p></div><div class="actions">'+(familyTrail.length?'<button class="txlink" id="famBack">이전 기준작</button>':'')+'<button class="secondary" id="famFind">기준작 변경</button></div></div>';
  const controls='<div class="filters"><select id="famLens" aria-label="공통 담론 비교 기준">'+join(filters,([v,title])=>choose(v,title,lens))+'</select><select id="famTag" aria-label="탐색할 공통 담론">'+choose('','공통 담론 전체',tag)+join(basis,k=>choose(k,peerName(k),tag))+'</select></div>';
  const note='<p class="famHelp">'+(broad?'이 기준작은 세부 분류가 없어 대범주로 비교합니다. ':'')+'기준작과 공통점이 있는 다른 연도 작품 '+fmt(pool.length)+'편 중 해마다 근접도순으로 최대 4편을 표시합니다. 이웃한 해의 두 작품이 기준작과 같은 항목을 공유할 때 선으로 잇습니다. 실제 영향 관계는 확인되지 않았습니다.</p>';
- const method='<details class="famHow"><summary>공통 담론 탐색 방법과 표본</summary><p>중복 기록을 제외한 설명문 3,880편에서 기준작과 연도가 다른 작품을 비교합니다. 각 열은 공개 연도입니다. 기준작보다 이른 작품은 선행 사례, 늦은 작품은 후속 시기의 사례로 읽습니다.</p><p>연도마다 위에서부터 건축적 근접도가 높은 순서입니다. 선택한 범위에서 두 작품이 공유하는 항목의 가중치 합을 전체 항목의 가중치 합으로 나눕니다. 드문 표현에 더 큰 가중치를 둡니다. 같은 점수는 공통 항목 수, 대범주 유사도, 고유키 순으로 정렬합니다. 추적할 담론을 지정하면 그 담론이 있는 후보만 남깁니다.</p><p>선은 이웃한 두 연도 작품과 기준작 세 곳에 공통된 항목이 있을 때 그립니다. 같은 담론이 다음 해에 보이지 않아도 건축적 관심이 사라졌다고 단정할 수 없습니다.</p></details>';
+ const method='<details class="famHow"><summary>공통 담론 탐색 방법과 표본</summary><p>중복 기록을 제외한 설명문 4,348편에서 기준작과 연도가 다른 작품을 비교합니다. 각 열은 공개 연도입니다. 기준작보다 이른 작품은 선행 사례, 늦은 작품은 후속 시기의 사례로 읽습니다.</p><p>연도마다 위에서부터 건축적 근접도가 높은 순서입니다. 선택한 범위에서 두 작품이 공유하는 항목의 가중치 합을 전체 항목의 가중치 합으로 나눕니다. 드문 표현에 더 큰 가중치를 둡니다. 같은 점수는 공통 항목 수, 대범주 유사도, 고유키 순으로 정렬합니다. 추적할 담론을 지정하면 그 담론이 있는 후보만 남깁니다.</p><p>선은 이웃한 두 연도 작품과 기준작 세 곳에 공통된 항목이 있을 때 그립니다. 같은 담론이 다음 해에 보이지 않아도 건축적 관심이 사라졌다고 단정할 수 없습니다.</p></details>';
  html('other',intro+'<section id="family">'+header+controls+note+'<div id="famScroll" tabindex="0" aria-label="연도별 공통 담론 연결"><div id="famPlot"></div></div><div id="famBridge"></div><div id="famProof"></div>'+method+'</section>');
  const repaint=key=>{state.chosen=state.compare='';trend();id(key)?.focus({preventScroll:true})};
  id('famLens').onchange=e=>{state.lens=e.target.value;state.tag='';repaint('famLens')};
@@ -1741,7 +1758,7 @@ function filmWords(s,cut,yi){
  let big,body,title,graph='';
  if(cut===0){
   big=fmt(s.points.length)+'<em>편</em>';title='졸업설계 담론 지도';
-  body='2021–2026년 다섯 기관의 설명문 '+fmt(s.corpus.length)+'편 중 15개 담론과 연결된 작품을 별 하나씩으로 표시했습니다.'
+  body='2021–2026년 공개 설명·요약 '+fmt(s.corpus.length)+'편 중 15개 담론과 연결된 작품을 별 하나씩으로 표시했습니다.'
  }else if(cut===1){
   big='3<em>차원</em>';title='담론이 닮은 작품들';
   body='작품마다 나타나는 담론의 조합을 세 축으로 압축했습니다. 서로 가까운 별은 비슷한 주제를 다룹니다.'
@@ -1850,7 +1867,7 @@ function filmDraw(){
 }
 
 async function init(){
- let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
+ let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;for(const r of all)if(r.tier){if(!selections.has(r.id))selections.set(r.id,[]);selections.get(r.id).push(r)}by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
  await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();startMap()
 }
 
@@ -2020,14 +2037,14 @@ function closeDrawer(){removePeers();let active=!id('drawer').hidden;id('drawer'
 function drawer(name,s){removePeers();
  stop();cleanHover();id('finder').close();if(id('drawer').hidden)openFocus=document.activeElement;for(let el of document.querySelectorAll('header,main'))el.inert=true;html('drawerTitle',name);pulse(id('detail'));html('detail',s);id('drawer').hidden=id('shade').hidden=false;id('detail').scrollTop=0;document.body.style.overflow='hidden';id('close').focus({preventScroll:true})
 }
-const infoRow=(a,b)=>b?'<div class="row"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>':'',toWork=r=>r.codes?'<button class="primary" data-focus="'+r.uid+'">지도에서 보기</button>':'',sourceLink=r=>/^https?:/.test(r.url)?link(r.url,'기관 원문'):'';
+const infoRow=(a,b)=>b?'<div class="row"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>':'',toWork=r=>r.codes?'<button class="primary" data-focus="'+r.uid+'">지도에서 보기</button>':'',sourceLink=r=>/^https?:/.test(r.url)?link(r.url,r.tier?'출처 보기':'기관 원문'):'';
 function details(r,lens='all',history=[]){
  if(!r)return;if(r.localDesign){go('personal');return}
  let target=r.source=='target',comparable=!!(r.codes||peerTags(r).length);
  let members=all.filter(d=>d.id==r.id&&d.uid!=r.uid)
  drawer(r.id+'　/　'+(S[r.source])+'　'+r.year,
  coverOf(r)+'<div class="meta">'+esc(r.kind)+'</div><h2>'+esc(r.title)+'</h2><p>'+esc(r.author)+'</p>'+badges(r)+'<div class="actions">'+toWork(r)+sourceLink(r)+'<button class="secondary" data-share="'+esc(r.uid)+'">작품 링크 복사</button>'+(comparable?'<button class="secondary" data-lineage="'+r.uid+'">공통 담론 탐색</button><button id="peerJump" class="secondary">건축적 근접성</button>':'')+'</div>'+
- '<div id="peerSlot"></div>'+infoRow('학교',r.school)+infoRow('과정',r.degree)+infoRow('스튜디오',r.studio)+infoRow('수상',r.award)+
+ '<div id="peerSlot"></div>'+infoRow('학교',r.school)+infoRow('과정',r.degree)+infoRow('스튜디오',r.studio)+(r.tier?'':infoRow('수상',r.award))+selectionDetails(r)+
  (members.length?'<h3>같은 작품의 다른 기록</h3>'+list(members):'')+
  branchInfo(r)+detailOfProbe(r)+'<h3>'+(target?'설계에서 읽은 단서':'분류 근거')+'</h3>'+(r.codes?join([...r.codes],k=>infoRow(T[k][0],(r.evidence[k]||[]).join(', ')))+infoRow('지형도 X / Y',r.x.toFixed(3)+' / '+r.y.toFixed(3))+infoRow('PC1 / 2 / 3',r.pc.map(v=>v.toFixed(3)).join(' / ')):'<p>'+(r.words?'사전에 일치하는 단어가 없습니다.':'분류할 수 있는 본문이 없습니다.')+'</p>')+
  (D.hold[r.uid]?'<h3>검증 표본의 독립 판독</h3><p>'+esc(D.hold[r.uid].reason)+'</p><p>'+[...D.hold[r.uid].codes].map(k=>T[k]?.[0]).join(' · ')+'</p>':'')+
@@ -2065,7 +2082,7 @@ function go(k){archiveObserver?.disconnect();archiveObserver=null;unthread();cle
 }
 function sample(){
  let options=D.audit?.probes[f.pool]?[...pools,[f.pool,poolName()]]:pools
- drawer('비교할 표본','<h2>어떤 작품을 볼까요?</h2><div class="btnlist">'+join(options,([k,l])=>'<button class="'+(f.pool===k?'active':'')+'" data-pool="'+k+'">'+l+(f.pool===k?' ✓':'')+'</button>')+'</div><h3>5년 구간 비교</h3><div class="btnlist">'+join([['a','2021–2025'],['b','2022–2026'],['','전체 연도']],([k,l])=>'<button data-period="'+k+'">'+l+(f.year==k?' ✓':'')+'</button>')+'<button data-omit="1">멘드리시오 제외 '+(f.omit?'✓':'')+'</button></div><p>두 구간은 4개 연도가 겹칩니다.</p>')
+ drawer('비교할 표본','<h2>어떤 작품을 볼까요?</h2><div class="btnlist">'+join(options,([k,l])=>'<button class="'+(f.pool===k?'active':'')+'" data-pool="'+k+'">'+l+(f.pool===k?' ✓':'')+'</button>')+'</div><h3>5년 구간 비교</h3><div class="btnlist">'+join([['a','2021–2025'],['b','2022–2026'],['','전체 연도']],([k,l])=>'<button data-period="'+k+'">'+l+(f.year==k?' ✓':'')+'</button>')+'<button data-omit="1">멘드리시오 제외 '+(f.omit?'✓':'')+'</button></div><p>두 구간은 4개 연도가 겹칩니다. 추가 표본은 14개 출처에서 확인한 수상·선정작입니다. 같은 작품이 여러 단계에 포함될 수 있습니다.</p>')
 }
 
 const choices=(arr,key,val)=>'<div class="tabset">'+join(arr,([k,t])=>'<button class="'+(k==val?'active':'')+'" data-'+key+'="'+k+'">'+t+'</button>')+'</div>';
@@ -2189,7 +2206,7 @@ function trend(){
   return '<td class="lumen" style="--delay:'+(row*36+col*72)+'ms;--tint:'+T[k][2]+';--intensity:'+Math.min(.88,1.26*n/(g.length||1))+';--amount:'+(100*n/(g.length||1))+'%"><button data-heat="'+k+'" data-column="'+col+'" aria-label="'+esc(t+' · '+T[k][0]+' · '+n+'편 · '+share)+'" '+(n?'':'disabled')+'><span class="count">'+fmt(n)+'편</span><span>'+share+'</span></button></td>'
  }
  return '<td class="lumen" style="--tint:'+T[k][2]+';--intensity:'+Math.min(.88,1.26*n/(g.length||1))+'"><span class="count">'+n+'편　</span>'+pct(n,g.length)+'</td>'})+'</tr>')+'</tbody></table></div>';
- out=filters+heat+'<div class="note">한 작품이 여러 담론에 포함됩니다. 열마다 분석 가능한 본문의 수가 다릅니다. '+(moving?'선의 길이는 해당 집단에서 차지하는 비율입니다. 수치를 누르면 해당 작품이 열립니다. ':'색이 진할수록 그 집단에서 비중이 높습니다. ')+(sub=='source'?'같은 작품이 두 기관에 소개됐다면 각각 집계합니다.':'')+'</div>'
+ out=filters+(sub==='source'?'<p class="note">19개 출처를 좌우로 넘겨 보세요. 출처별 표본 수는 설명을 확인한 작품 기준입니다.</p>':'')+heat+'<div class="note">한 작품이 여러 담론에 포함됩니다. 열마다 분석 가능한 본문의 수가 다릅니다. '+(moving?'선의 길이는 해당 집단에서 차지하는 비율입니다. 수치를 누르면 해당 작품이 열립니다. ':'색이 진할수록 그 집단에서 비중이 높습니다. ')+(sub=='source'?'같은 작품이 두 기관에 소개됐다면 각각 집계합니다.':'')+'</div>'
  if(moving){
   html('other',intro+out);
   const table=$('#other .heatWave');
@@ -2203,9 +2220,9 @@ function trend(){
  }
  html('other',intro+out)
 }
-const searchIn=(a,q)=>a.filter(r=>[r.id,r.title,r.author,r.school,r.studio,r.year,...[...r.codes].map(k=>T[k].slice(0,2).join(' ')),S[r.source],matchedWords(r),...(r.subtags?Object.keys(r.subtags).map(t=>D.branches[t][0]+' '+D.branches[t][1]):[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
+const searchIn=(a,q)=>a.filter(r=>[r.id,r.title,r.author,r.school,r.studio,r.year,r.award,selectionText(r),...[...r.codes].map(k=>T[k].slice(0,2).join(' ')),S[r.source],matchedWords(r),...(r.subtags?Object.keys(r.subtags).map(t=>D.branches[t][0]+' '+D.branches[t][1]):[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
 function archive(){
- html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 경향으로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 색인</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론 검색" aria-label="색인 검색">'+select('source','전체 기관',Object.entries(S))+select('year','전체 연도',yearlist.map(y=>[y,y]).concat([['a','2021–25'],['b','2022–26']]))+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+select('pool','전체 표본',D.audit?.probes[f.pool]?[...pools.slice(1),[f.pool,poolName()]]:pools.slice(1))+'<button class="quiet" data-reset="1">초기화</button></div>'+archiveTools()+skyGuide()+'<div id="results"></div>')
+ html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 경향으로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 색인</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 상명, 담론 검색" aria-label="색인 검색">'+select('source','전체 기관',Object.entries(S))+select('year','전체 연도',yearlist.map(y=>[y,y]).concat([['a','2021–25'],['b','2022–26']]))+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+select('pool','전체 표본',D.audit?.probes[f.pool]?[...pools.slice(1),[f.pool,poolName()]]:pools.slice(1))+'<button class="quiet" data-reset="1">초기화</button></div>'+archiveTools()+skyGuide()+'<div id="results"></div>')
  id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results()
 }
 const archiveKey='diploma-atlas.archive.layout';
@@ -2244,7 +2261,7 @@ function switchArchive(layout){
 function printTile(r){
  return '<button class="printTile" data-work="'+r.uid+'"><span class="plate" data-plate="'+r.uid+'">'+(r.cover?'':'이미지 없음')+'</span>'+
   '<span class="printMeta">'+esc(S[r.source])+' · '+r.year+'</span><b>'+esc(r.title)+'</b>'+
-  '<small>'+esc(r.author)+'</small>'+wordNote(r)+'</button>'
+  '<small>'+esc(r.author)+'</small>'+selectionNote(r)+wordNote(r)+'</button>'
 }
 // Only decode works near the viewport. Each tile owns its URL until load,
 // independent of the map's small, rotating hover cache.
@@ -2306,10 +2323,10 @@ function results(){
  root.className=grid?'printGrid':'projectlist';
  $('#other .skyGuide').hidden=grid;
  if(grid&&a.length){root.replaceChildren();showPrints(a,root);return}
- html('results',join(a.slice(0,limit),r=>'<button data-work="'+r.uid+'" class="result"><small>'+r.id+'</small><b>'+esc(r.title)+wordNote(r)+'</b><small>'+esc(r.author)+'</small><small>'+S[r.source]+'　'+r.year+'</small><small class="constellation">'+skyRow(r)+'</small></button>')+(a.length>limit?'<button class="secondary more" data-more="1">50편 더 보기</button>':!a.length?'<p class="empty">조건에 맞는 작품이 없습니다.</p>':''))
+ html('results',join(a.slice(0,limit),r=>'<button data-work="'+r.uid+'" class="result"><small>'+r.id+'</small><b>'+esc(r.title)+selectionNote(r)+wordNote(r)+'</b><small>'+esc(r.author)+'</small><small>'+S[r.source]+'　'+r.year+'</small><small class="constellation">'+skyRow(r)+'</small></button>')+(a.length>limit?'<button class="secondary more" data-more="1">50편 더 보기</button>':!a.length?'<p class="empty">조건에 맞는 작품이 없습니다.</p>':''))
 }
 function csv(){
- let keys=['id','year','title','author','school','source','level','url','codes','x','y','PC1','PC2','PC3'],data=searchIn(rows,listQuery);
+ let keys=['id','year','title','author','school','source','level','url','award','tier','awardUrl','추가 선정 이력','codes','x','y','PC1','PC2','PC3'],data=searchIn(rows,listQuery).map(r=>({...r,'추가 선정 이력':selectionText(r)}));
  if(D.audit?.probes[f.pool]){
   keys.push('세부 탐색 조건','검출어');data=data.map(r=>({...r,'세부 탐색 조건':poolName(),'검출어':matchedWords(r)}))
  }
@@ -2394,7 +2411,7 @@ function splitTopics(){
  return '<div class="report probes">'+fineTopics(items)+'<p class="note">어휘는 설계 논지를 검토할 단서입니다. 이탈리아어 전치사 ai가 AI로 집계된 5편을 확인해 세부 검색에서는 대문자 AI만 약어로 인정했습니다. 비교를 위해 기존 대범주 수치는 유지합니다.</p><h3>여러 범주에 흩어진 의제</h3><p class="note">왼쪽은 전체 설명문에서 찾은 후보입니다. 오른쪽 작품을 열어 대범주가 놓친 논점을 확인하세요. 언어별 표현과 문맥에 따라 검출 차이가 있어 빈도 순위로 해석할 수 없습니다.</p>'+b+'</div>'
 }
 function validity(){
- return '<div><div class="report prose"><h3>작품이 언급하는 것과 설계가 바꾸는 것</h3><p>15개 지표는 설명문에 어떤 어휘가 등장하는지 보여줍니다. 건축물의 용도, 설계 수법, 사회적 의제가 섞여 있어 이 수치만으로 작품의 주장을 판정하기 어렵습니다.</p><p>5개 기관에서 연도별 두 편씩 뽑은 58편을 별도 AI가 주·부논지로 읽었습니다. 학습과 문화는 어휘 25편 중 10편에서만 판독과 일치했습니다. 생태는 양쪽 모두 6편을 골랐지만 공통 작품은 2편이었습니다.</p></div></div>'+
+ return '<div><div class="report prose"><h3>작품이 언급하는 것과 설계가 바꾸는 것</h3><p>15개 지표는 설명문에 어떤 어휘가 등장하는지 보여줍니다. 건축물의 용도, 설계 수법, 사회적 의제가 섞여 있어 이 수치만으로 작품의 주장을 판정하기 어렵습니다.</p><p>초기 5개 기관에서 연도별 두 편씩 뽑은 58편을 별도 AI가 주·부논지로 읽었습니다. 학습과 문화는 어휘 25편 중 10편에서만 판독과 일치했습니다. 생태는 양쪽 모두 6편을 골랐지만 공통 작품은 2편이었습니다.</p></div></div>'+
  '<div class="report"><h3>58편의 지표별 대조</h3><p class="note">κ는 우연에 의한 일치를 보정합니다. 드문 주제는 한두 편의 차이에도 값이 크게 움직입니다. 같은 계열의 AI 판독이며 외부 전문가 검증은 거치지 않았습니다. 주제명을 누르면 두 판정이 달랐던 사례를 볼 수 있습니다.</p><div class="wide"><table><thead><tr><th>담론</th><th>어휘 탐지</th><th>논지 판독</th><th>양쪽 공통</th><th>κ</th></tr></thead><tbody>'+join(D.checks,o=>'<tr><td><button data-dispute="'+o.code+'">'+sw(o.code)+T[o.code][0]+'</button></td><td>'+o.auto+'</td><td>'+o.review+'</td><td>'+o.both+'</td><td>'+o.kappa+'</td></tr>')+'</tbody></table></div></div>'+
  '<div class="report prose"><h3>다음 판독에서 나눌 항목</h3><p>도시 연결은 보행·교통망, 도시 조직 복구, 여러 건물의 상호 의존으로 구분합니다. 공동 이용은 물리적 출입, 프로그램 공유, 운영 권한을 각각 묻습니다. 전용은 기존 건물의 용도 전환, 구조의 보강·증축, 부재의 이동·재사용으로 구별합니다.</p><p>학습과 문화에서는 교육시설과 전시·공연 용도를 구분하고, 지역과 생산은 농업·생산 기반과 공방·교육 프로그램을 분리합니다. 생태는 일반적 환경 서술과 특정 종·서식지를 위한 공간 개입을 구분합니다. 이 세부 항목들은 다음 검증을 위한 제안입니다.</p></div>'
 }
@@ -2409,7 +2426,7 @@ document.addEventListener('click',e=>{
 })
 
 function about(){
- drawer('연구 정보','<h2>다섯 기관의 졸업설계</h2><p>멘드리시오 졸업전, BauNetz Campus Masters, RIBA President’s Medals, 대한건축학회, 신영문화재단에 공개된 2021–2026년 설계를 모았습니다. 기관마다 심사와 공개 방식이 다릅니다. 전 세계 졸업생을 대표하지 않습니다.</p>'+join(Object.entries(S),([k,t])=>infoRow(t,fmt(all.filter(d=>d.source==k).length)+'건'))+'<p>3,900건에서 중복 18건을 합쳤습니다. 고유 작품 3,882편 중 2편은 본문을 판독하기 어려웠고 192편은 사전의 어휘가 검출되지 않았습니다. 지형도와 3D PCA에 3,688편, 본문 비율에 3,880편을 사용합니다.</p><p>BauNetz의 2021년 공백은 변화량으로 읽지 않습니다. 신영문화재단의 수상 명단만 있는 23건은 별도로 두었습니다. 학위 비교에서는 RIBA Part 1과 Part 2를 각각 학부와 대학원에 대응시켰습니다.</p><h3>무엇을 셌나요?</h3><p>작품 설명에 나타난 주제어를 중복 분류했습니다. 단어가 잡혀도 설계의 핵심일지, 실제 공간으로 구현됐을지는 원문과 도면을 대조해야 합니다.</p><div class="actions"><a class="primary" href="guide.html">지도 소개와 설치</a><button class="secondary" data-guide="1">읽는 법</button></div><h3>인터랙션 참고</h3><button class="secondary" data-inspire="1">레퍼런스 10개 살펴보기</button><p>'+link('https://galaxy.opensyllabus.org/','Open Syllabus Galaxy')+'의 줌 탐색, '+link('https://atlas.hks.harvard.edu/explore/productspace/?exporter=country-232&year=2016','Harvard Growth Lab')+'의 관계 강조, '+link('https://pudding.cool/2018/10/city_3d/','The Pudding')+'의 시기 비교를 참고했습니다.</p><small>'+link('RobotoMono-LICENSE.txt','Roboto Mono')+'　/　'+link('d3-license.txt','D3.js')+'　/　'+link('pretendard-license.txt','Pretendard')+'</small>')
+ drawer('연구 정보','<h2>졸업설계 2021–2026</h2><p>기존 5개 출처에 14개 학교·대회에서 확인한 수상·선정 기록 630건을 더했습니다. 4,530건에서 중복 55건을 합쳐 4,475편을 색인했습니다. 설명·요약이 있는 4,348편을 집계하고 대범주가 확인된 4,116편을 평면 지도와 3D PCA에 표시합니다.</p>'+join(Object.entries(S),([k,t])=>infoRow(t,fmt(all.filter(d=>d.source==k).length)+'건'))+'<p>추가 표본에는 본상·우등, 특별상·특별언급, 최종 후보와 교내 추천·예비 선발이 포함됩니다. 연도는 수상 또는 전시 기준이며 졸업 연도와 다를 수 있습니다. 일부 작품은 심사평이나 번역 요약으로 분류했고, 명단만 있는 작품은 통계에서 제외했습니다. 학교와 대회의 공개 범위가 달라 2026년을 포함한 일부 연도는 부분 수집입니다.</p><p>BauNetz의 2021년 공백은 변화량으로 읽지 않습니다. 신영문화재단의 수상 명단만 있는 23건은 별도로 두었습니다. 학위 비교에서는 RIBA Part 1과 Part 2를 각각 학부와 대학원에 대응시켰습니다.</p><h3>무엇을 셌나요?</h3><p>작품 설명에 나타난 주제어를 중복 분류했습니다. 단어가 잡혀도 설계의 핵심일지, 실제 공간으로 구현됐을지는 원문과 도면을 대조해야 합니다.</p><div class="actions"><a class="primary" href="guide.html">지도 소개와 설치</a><button class="secondary" data-guide="1">읽는 법</button></div><h3>인터랙션 참고</h3><button class="secondary" data-inspire="1">레퍼런스 10개 살펴보기</button><p>'+link('https://galaxy.opensyllabus.org/','Open Syllabus Galaxy')+'의 줌 탐색, '+link('https://atlas.hks.harvard.edu/explore/productspace/?exporter=country-232&year=2016','Harvard Growth Lab')+'의 관계 강조, '+link('https://pudding.cool/2018/10/city_3d/','The Pudding')+'의 시기 비교를 참고했습니다.</p><small>'+link('RobotoMono-LICENSE.txt','Roboto Mono')+'　/　'+link('d3-license.txt','D3.js')+'　/　'+link('pretendard-license.txt','Pretendard')+'</small>')
 }
 function find(){
  let q=id('search').value.trim(),a=q?base(searchIn(D.rows,q)):yearlist.flatMap(y=>Object.keys(S).map(source=>all.find(r=>r.main&&r.year==y&&r.source===source&&r.codes)).filter(Boolean));
@@ -2440,7 +2457,10 @@ document.addEventListener('click',e=>{
 
 // 3D camera: look at a point in model space, yaw around Y, then pitch.
 // Depth increases toward the eye. Perspective, labels and hit tests use the same projected coordinates.
-const palette3={USI:'#83afff',BauNetz:'#f7b25e',RIBA:'#5be7d9',AIK:'#f094c9',Shinyoung:'#c6a0ff',target:'#fff'};
+const palette3={USI:'#83afff',BauNetz:'#f7b25e',RIBA:'#5be7d9',AIK:'#f094c9',Shinyoung:'#c6a0ff',
+ ETH:'#ff795d',EPFL:'#fac6b8',SIA:'#c95e88',AA:'#c9e478',RCA:'#6bd698',Bartlett:'#cef6cd',
+ GSD:'#ffd15c',SCIArc:'#e1a374',Archiprix:'#7292df',Delft:'#8ae2ff',Tamayouz:'#bbac84',
+ JIA:'#e279fa',Sendai:'#c5c2ff',Tokyo:'#a89cde',target:'#fff'};
 const rad3=()=>({yaw:-.61,pitch:.34,k:1,x:curve=='PCA'?.30:0,y:0,z:curve=='PCA'?.12:0});
 let cam=rad3(),motion=null,fly=null,orbiting=!reduce,mouse3=new Map(),last3,drag3=false,skipClick=0,showSpace=true,focus3=null,
  list3=[],pins3=[],bounds3=[],axes3=[],lastFrame=0,screen3=new Map(),delay3=0;
@@ -3228,7 +3248,7 @@ function markDesign({x,y},used){
 function spaceText(){
  return {
   cluster:['공통된 세부 담론이 많은 작품이 가까이 모입니다. 확대하면 주변 담론이 보입니다.','세부 담론 112개 · UMAP','어떤 작품들이 이웃할까?',
-   '세부 담론이 확인된 3,684편의 3,151개 조합을 한 번만 배치합니다. 각 조합에서 검출된 항목을 1, 나머지를 0으로 두고 자카드 거리와 UMAP을 이용해 세 차원으로 줄였습니다. 이웃 수는 22, 최소 거리는 0.22입니다.',
+   '세부 담론이 확인된 4,088편의 3,448개 조합을 한 번만 배치합니다. 각 조합에서 검출된 항목을 1, 나머지를 0으로 두고 자카드 거리와 UMAP을 이용해 세 차원으로 줄였습니다. 이웃 수는 22, 최소 거리는 0.22입니다.',
    '가까운 이웃을 살펴보세요. 축에 고유한 의미가 없고 멀리 떨어진 두 무리 사이의 거리나 크기는 직접 비교하기 어렵습니다. 확대할 때 표시하는 이름은 주변에서 검출된 항목입니다.',
    '내 설계와 같은 조합이 있으면 그 좌표를 사용합니다. 없으면 자카드 유사도가 높은 최대 8편의 위치를 유사도의 제곱으로 가중 평균한 추정치입니다.'],
   method:['X 문제의식 · Y 건축적 조작 · Z 공간 구성의 비율입니다. 위에서 세부 항목을 고르세요.','세부 항목의 비율 · 축을 눌러 수정','어떤 방식으로 설계했을까?',
@@ -3240,7 +3260,7 @@ function spaceText(){
    '낮은 점수에서도 차이가 보이도록 축에 제곱근 눈금을 적용했습니다. 화면의 점수는 변환 전 값입니다.'],
   rare:['X 담론 수 · Y 조합의 희소성 · Z 선택한 5년간 연평균 비중 변화입니다.','담론 수 · 희소성 · 연간 변화','흔하지 않은 조합이 늘어나는 주제와 만날까?',
    '대범주가 2개 이상인 작품을 표시합니다. X는 대범주 수이며 적은 개수의 차이가 보이도록 제곱근 눈금을 사용합니다.',
-   'Y는 모든 대범주 쌍의 희소성 평균입니다. 쌍마다 −log₂((함께 등장한 작품 수 + 1) / 3,881)을 계산합니다. 값이 클수록 드문 조합입니다. 희소성만으로 독창성을 판단할 수 없습니다.',
+   'Y는 모든 대범주 쌍의 희소성 평균입니다. 쌍마다 −log₂((함께 등장한 작품 수 + 1) / 4,349)을 계산합니다. 값이 클수록 드문 조합입니다. 희소성만으로 독창성을 판단할 수 없습니다.',
    'Z는 '+yearsStart+'–'+(yearsStart+4)+'년 각 담론의 연도별 비중에 직선을 맞춘 기울기의 평균입니다. 단위는 %p/년입니다. 양수면 증가합니다. 분모는 해당 연도에 처음 공개된 본문 보유 작품 수입니다. 기관별 공개량 차이의 영향을 받습니다.']
  }[curve]
 }
@@ -3276,4 +3296,4 @@ function drawGridLabels(project,reveal,used){
 
 init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(v==='personal')go('personal');else if(v==='cinema')startCinema();else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
  const code=new URLSearchParams(location.search).get('id'),r=by[code]||D.rows.find(d=>d.id===code&&d.main);if(r)details(r)
-}else if(v=='branches'){const k=new URLSearchParams(location.search).get('topic');mapBranch(K.includes(k)?k:'G',true)}else if(['source','degree','probes'].includes(v)){sub=v;go('trend')}else if(v==='list'){listQuery=new URLSearchParams(location.search).get('q')||'';go(v)}else if(v==='xy'){const lens=new URLSearchParams(location.search).get('lens');if(Object.hasOwn(lensNames,lens))curve=lens;setMode(v)}else if(['split','net'].includes(v))setMode(v)}).catch(e=>{id('loading').hidden=false;html('loading','데이터를 읽지 못했습니다. <a href="guide.html">지도 소개 보기</a>');console.error(e)})
+}else if(v=='branches'){const k=new URLSearchParams(location.search).get('topic');mapBranch(K.includes(k)?k:'G',true)}else if(['source','degree','probes'].includes(v)){sub=v;go('trend')}else if(v==='list'){const pool=new URLSearchParams(location.search).get('pool');if(pool&&pools.some(([k])=>k===pool)){f.pool=pool;filtered()}listQuery=new URLSearchParams(location.search).get('q')||'';go(v)}else if(v==='xy'){const lens=new URLSearchParams(location.search).get('lens');if(Object.hasOwn(lensNames,lens))curve=lens;setMode(v)}else if(['split','net'].includes(v))setMode(v)}).catch(e=>{id('loading').hidden=false;html('loading','데이터를 읽지 못했습니다. <a href="guide.html">지도 소개 보기</a>');console.error(e)})
