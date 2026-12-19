@@ -1105,3 +1105,16 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
  #field[data-mapmode=land] #sceneTools:has(.relinkDesign){gap:8px}
  #field[data-mapmode=land] #sceneTools:has(.relinkDesign) button{font-size:12px}
 }
+
+/* Preview is outside the scrolling list and never intercepts a row click. */
+#rowPreview{
+ position:fixed;z-index:24;pointer-events:none;
+ width:min(clamp(152px,14vw,190px),48vw,37vh);aspect-ratio:152/110;
+}
+#rowPreview .workPreview{
+ opacity:0;box-shadow:0 8px 32px #0007;outline:1px solid #ffffff26;
+}
+#rowPreview .workPreview.loaded{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+ #rowPreview .workPreview{transition:opacity 90ms ease-out}
+}

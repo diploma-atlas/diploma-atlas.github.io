@@ -850,6 +850,67 @@ function showPreview(host,r,asButton=false){
  });
  setTimeout(remote,navigator.connection?.saveData?420:180)
 }
+// A single floating image for result lists. The modal search dialog has its
+// own top layer, so previews of search hits must be mounted inside it.
+function setupRowPreview(){
+ const peek=document.createElement('div'),finder=id('finder');
+ peek.id='rowPreview';peek.setAttribute('aria-hidden','true');
+ const selector='.result[data-work],.matchList [data-work],.probe.extra [data-work]';
+ let row=null;
+ function hide(){
+  if(!row)return;
+  row=null;peek.remove();peek.replaceChildren()
+ }
+ function show(next,x){
+  if(!next){hide();return}
+  const panel=next.closest('#drawer,dialog');
+  if(next===row&&(panel||x==null))return;
+  if(next!==row){
+   hide();
+   const r=by[next.dataset.work];
+   if(!r?.cover||r.source==='target')return;
+   row=next;
+   (panel===finder?finder:document.body).append(peek);
+   showPreview(peek,r)
+  }
+  const box=row.getBoundingClientRect(),w=peek.offsetWidth,h=peek.offsetHeight;
+  const pad=12,gap=18,right=document.documentElement.clientWidth-w-pad;
+  // Use the drawer's final position even while it is sliding into view.
+  const edge=panel===finder?finder.getBoundingClientRect():panel&&{left:innerWidth-panel.offsetWidth,right:innerWidth};
+  let left,top;
+  if(edge&&(edge.left>=pad+w+gap||edge.right+gap<=right)){
+   left=edge.left>=pad+w+gap?edge.left-gap-w:edge.right+gap;
+   top=box.top+(box.height-h)/2
+  }else{
+   // In the index, leave the entire current row readable.
+   left=(x??(box.left+box.width/2))-w/2;
+   top=box.top>=h+gap+pad||box.top>innerHeight-box.bottom?box.top-h-gap:box.bottom+gap
+  }
+  peek.style.left=Math.round(clamp3(left,pad,right))+'px';
+  peek.style.top=Math.round(clamp3(top,pad,innerHeight-h-pad))+'px'
+ }
+ function over(e){
+  if(e.pointerType==='touch'||e.buttons)return;
+  // The small stars have their own discourse tooltip.
+  show(e.target.closest('.constellation')?null:e.target.closest(selector),e.clientX)
+ }
+ for(const root of [id('other'),id('drawer'),finder]){
+  root.addEventListener('pointerover',over);
+  root.addEventListener('pointermove',over)
+ }
+ document.addEventListener('pointerout',e=>{if(row&&!row.contains(e.relatedTarget))hide()});
+ document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))show(e.target.matches(selector)?e.target:null)});
+ document.addEventListener('focusout',hide);
+ document.addEventListener('pointerdown',hide,true);
+ document.addEventListener('click',hide,true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()},true);
+ document.addEventListener('input',hide);
+ document.addEventListener('scroll',hide,true);
+ finder.addEventListener('close',hide);
+ window.addEventListener('blur',hide);
+ window.addEventListener('resize',hide)
+}
+
 function placeTip(t,x,y){
  const w=t.offsetWidth,h=t.offsetHeight,pad=10,dx=19;
  const left=x+dx+w<=W-pad?x+dx:x>=w+dx+pad?x-w-dx:clamp3(x-w/2,pad,W-w-pad);
@@ -961,7 +1022,7 @@ function zoomTo(k,x=cx,y=cy){
  else sel.transition().duration(460).ease(d3.easeCubicOut).call(zoom.transform,to,[cx,cy])
 }
 function startMap(){
- primePreviews();
+ primePreviews();setupRowPreview();
  // Respect direct input, including an early pause, year pick, zoom or filter.
  for(const event of ['pointerdown','keydown','wheel','click','change'])document.addEventListener(event,cancelIntroPlay,{capture:true,passive:true,once:true});
  input3();zoom=d3.zoom().touchable(()=>true).filter(e=>mode!='xy'&&mode!='split'&&(!e.ctrlKey||e.type=='wheel')&&!e.button).scaleExtent([.65,18]).wheelDelta(e=>-clamp3(e.deltaY*(e.deltaMode?22:1),-290,290)*(e.ctrlKey?.0101:.0021)).on('start',beginFlat).on('zoom',setFlat).on('end',endFlat);
