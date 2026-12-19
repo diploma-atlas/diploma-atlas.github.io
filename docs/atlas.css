@@ -1190,3 +1190,17 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #other .heatWave th{white-space:nowrap}
 #other .heatWave{scrollbar-color:#676e80 #11141b}
 #other .heatWave:focus-visible{outline:1px solid #bbc4d5}
+
+.gradeBar{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:clamp(14px,2vw,35px);row-gap:8px;margin:22px 0 6px;font-size:14px}
+.gradeBar button,.gradeBar summary{color:#a9b1bf;cursor:pointer;padding:8px 0;font-size:inherit;background:none;line-height:1.4;transition:color .2s}
+.gradeBar button{position:relative}
+.gradeBar button:after{position:absolute;bottom:1px;left:0;content:'';width:100%;height:1px;background:#ff9b80;transform-origin:left;transform:scaleX(0);transition:transform .23s ease-out}
+.gradeBar button:is(:hover,[aria-pressed=true]):after{transform:scaleX(1)}
+.gradeBar button:is(:hover,[aria-pressed=true]),.gradeBar summary:hover{color:white}
+.gradeBar strong,.gradeMark{font:600 13px Helvetica,Arial,sans-serif;margin-right:7px;color:#e7ecf3}
+.gradeBar [aria-pressed=true] strong{color:#ffa185}
+.gradeBar details{margin-left:auto}
+.gradeBar details[open]{flex:1 1 100%}
+.gradeBar p{max-width:65em;color:#c1c9d6;line-height:1.75;word-break:keep-all;margin:8px 0}
+@media(max-width:700px){.gradeBar{font-size:13px;gap:1px 16px;margin:14px 0 0}.gradeBar strong{margin-right:4px}.gradeBar details{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.gradeBar button:after,.gradeBar button{transition:none}}
