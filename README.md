@@ -1,6 +1,6 @@
 # Diploma Atlas · 졸업설계 담론 지도
 
-[지도 열기](https://asteriskof-p.github.io/diploma-atlas/) · [작품 색인](https://asteriskof-p.github.io/diploma-atlas/?view=list) · [이용 안내](https://asteriskof-p.github.io/diploma-atlas/guide.html)
+[지도 열기](https://diploma-atlas.github.io/) · [작품 색인](https://diploma-atlas.github.io/?view=list) · [이용 안내](https://diploma-atlas.github.io/guide.html)
 
 2021–2026년 다섯 기관의 건축 졸업설계 3,882편을 검색하고, 설명문에 나타나는 담론을 평면과 입체 지도, 시간 단면과 관계망으로 비교합니다.
 

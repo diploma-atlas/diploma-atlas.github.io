@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://asteriskof-p.github.io/diploma-atlas/sitemap.xml
+Sitemap: https://diploma-atlas.github.io/sitemap.xml
