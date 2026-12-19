@@ -61,13 +61,31 @@ const review=dataset.audit.validation.labels;
 const tested=dataset.rows.filter(r=>Object.hasOwn(review,r.uid));
 assert.equal(tested.length,Object.keys(review).length);
 assert.equal(new Set(tested.map(r=>r.id)).size,tested.length);
-assert.equal(new Set(tested.map(r=>r.source)).size,30);
-assert.equal(tested.length,144);
+assert.equal(new Set(tested.map(r=>r.source)).size,dataset.audit.validation.sourceCount);
+const dev=new Set(dataset.audit.development.map(k=>dataset.rows.find(r=>r.uid===k).id));
+assert(tested.every(r=>!dev.has(r.id)&&r.main));
+for(const r of dataset.rows){
+ if(!r.words){assert(!r.codes&&!r.pc&&!r.umap); continue}
+ assert(dataset.audit.previous[r.uid]);
+ assert(Object.keys(r.subtags).every(t=>r.codes.includes(t[0])&&dataset.branches[t]));
+ assert([...r.codes].every(t=>r.evidence[t]?.length));
+}
+assert.equal(tested.length,180);
 for(const r of tested){
  const v=review[r.uid];
  assert(r.words&&v.why);
  assert([...v.main].every(k=>Object.hasOwn(dataset.themes,k)));
  assert(v.sub.every(t=>Object.hasOwn(dataset.branches,t)&&v.main.includes(t[0])));
+}
+const baseline=dataset.audit.previous;
+assert.equal(Object.keys(baseline).length,stageRecords.filter(r=>r.words).length);
+assert.equal(new Set(tested.map(r=>r.uid)).size,180);
+for(const r of stageRecords){
+ const hint=dataset.audit.titleHints[r.uid];
+ if(hint)assert(!r.words&&hint.every(k=>dataset.themes[k]));
+ if(!r.words)continue;
+ assert(baseline[r.uid][1].every(t=>dataset.branches[t]));
+ assert(Object.values(r.subtags).every(terms=>Array.isArray(terms)&&terms.length));
 }
 const pack=readFileSync('docs/previews.bin');
 assert.equal(pack.toString('ascii',0,4),'DAT1');

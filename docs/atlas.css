@@ -1220,3 +1220,12 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #other .auditTable tbody tr:first-child{color:white;background:#ffffff08}
 #other .auditMore summary{padding:18px 0;cursor:pointer}
 #other .auditMore{margin:14px 0}
+
+.workTopics h4{font-weight:500;margin:1.25rem 0 .35rem;color:#bdc8da;font-size:14px}
+.workTopics em{overflow-wrap:anywhere}
+#other .auditTable.summary19 thead tr:first-child th{text-align:center;color:#b6c0cf}
+#other .auditTable.summary19 th:nth-child(2),#other .auditTable.summary19 tr>*:nth-child(5){border-left:1px solid #ffffff22}
+#other .auditTable.summary19 thead tr:first-child th:last-child{border-left:1px solid #ffffff22;color:white}
+#other .auditTable.summary19 tbody tr{background:transparent}
+#other .auditTable.summary19 tbody tr>*:nth-child(n+5){color:#fff;background:#ffffff08}
+#other .auditTable:not(.summary19) td:nth-last-child(2){color:#9ba7b8}
