@@ -1681,7 +1681,9 @@ function filmArea(s,j,k){
  if(s.plates.size>=3)s.plates.delete(s.plates.keys().next().value);
  s.plates.set(cacheKey,plate);return plate
 }
-const cuts=[[0,'담론 지도'],[8,'입체'],[19,'시간 단면'],[28,'연도별 변화'],[46,'비중 비교'],[54,'함께 나타난 담론']],runTime=64;
+// Keep the original choreography in cue units. The player clock and controls use seconds.
+const cuesPerSecond=2;
+const cuts=[[0,'담론 지도'],[8,'입체'],[19,'시간 단면'],[28,'연도별 변화'],[46,'비중 비교'],[54,'함께 나타난 담론']],runTime=64/cuesPerSecond;
 const filmTime=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 function mountCinema(){
  id('quick').insertAdjacentHTML('beforeend','<button id="showFilm" aria-label="시네마틱 모드" title="시네마틱 모드"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path fill="currentColor" stroke="none" d="M10 9l5 3-5 3z"/></svg></i><span>시네마틱 모드</span></button>');
@@ -1690,11 +1692,11 @@ function mountCinema(){
  document.body.append(dlg);
  id('showFilm').onclick=startCinema;id('filmExit').onclick=endCinema;
  id('filmToggle').onclick=filmSwitch;
- id('filmTopic').onchange=()=>{if(!film)return;film.topic=id('filmTopic').value;filmSeekTo(film.time>=28&&film.time<54?film.time:30.8)};
+ id('filmTopic').onchange=()=>{if(!film)return;film.topic=id('filmTopic').value;filmSeekTo(film.time>=28/cuesPerSecond&&film.time<54/cuesPerSecond?film.time:30.8/cuesPerSecond)};
  id('filmLoop').onclick=e=>{film.loop=!film.loop;e.currentTarget.setAttribute('aria-pressed',film.loop)};
  id('filmSpeed').onclick=e=>{film.rate=film.rate===1?1.5:film.rate===1.5?2:film.rate===2?.5:1;e.currentTarget.textContent=film.rate+'×'};
  id('filmSeek').oninput=e=>filmSeekTo(+e.target.value);
- id('filmCuts').onclick=e=>{const i=e.target.dataset.cut;if(i!=null)filmSeekTo(film.playing&&!reduce?cuts[i][0]:stillTimes[i])};
+ id('filmCuts').onclick=e=>{const i=e.target.dataset.cut;if(i!=null)filmSeekTo((film.playing&&!reduce?cuts[i][0]:stillTimes[i])/cuesPerSecond)};
  id('filmFull').hidden=!document.fullscreenEnabled;
  id('filmFull').onclick=async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(error){
@@ -1729,7 +1731,7 @@ function startCinema(){
    pc.set(r.uid,[r.pc[0]+dr*s*Math.cos(phi)-.3,r.pc[1]+dr*s*Math.sin(phi),r.pc[2]+dr*u])
   })
  }
- film={time:reduce?6:0,zones:[],plates:new Map(),last:0,rate:1,frame:0,playing:!reduce,loop:false,resume,full:!!document.fullscreenElement,topic:id('filmTopic').value,corpus,years,points,areas:areas.map(z=>({...z,path:contourCurve(z.sdf)})),light,
+ film={time:reduce?stillTimes[0]/cuesPerSecond:0,zones:[],plates:new Map(),last:0,rate:1,frame:0,playing:!reduce,loop:false,resume,full:!!document.fullscreenElement,topic:id('filmTopic').value,corpus,years,points,areas:areas.map(z=>({...z,path:contourCurve(z.sdf)})),light,
   layerCounts:yearlist.map(y=>points.filter(d=>d.year==y).length),data:points.map(r=>({r,p:pc.get(r.uid),i:r.year-2021})),g:id('filmSky').getContext('2d')};
  id('filmSpeed').textContent='1×';id('filmLoop').setAttribute('aria-pressed',false);
  id('filmFullNote').hidden=true;id('cinema').showModal();resizeFilm();filmControl();id('filmToggle').focus({preventScroll:true});
@@ -1775,7 +1777,7 @@ function filmStep(now){
 }
 
 function filmWords(s,cut,yi){
- const k=s.topic,key=[k,cut,yi,s.time>=54].join('/');
+ const k=s.topic,key=[k,cut,yi].join('/');
  if(key===s.key)return;s.key=key;
 
  for(const b of id('filmCuts').children)b.setAttribute('aria-pressed',+b.dataset.cut===cut);
@@ -1809,9 +1811,9 @@ function filmWords(s,cut,yi){
  if(!reduce)id('filmCopy').animate([{opacity:0,transform:'translateY(11px)'},{opacity:1,transform:'translateY(0)'}],{duration:520,easing:'cubic-bezier(.15,.74,.26,1)'});
 }
 function filmDraw(){
- const s=film,{g,w,h,topic:k}=s,t=s.time,cut=cuts.findLastIndex(([at])=>t>=at),yi=clamp3(Math.floor((t-28)/3),0,5),portrait=w<=740&&h>w;
- const seek=id('filmSeek');seek.value=t;seek.style.setProperty('--elapsed',100*t/runTime+'%');
- const time=filmTime(t);if(id('filmClock').textContent!==time){id('filmClock').textContent=time;seek.setAttribute('aria-valuetext',time+' · '+cuts[cut][1])}
+ const s=film,{g,w,h,topic:k}=s,t=s.time*cuesPerSecond,cut=cuts.findLastIndex(([at])=>t>=at),yi=clamp3(Math.floor((t-28)/3),0,5),portrait=w<=740&&h>w;
+ const seek=id('filmSeek');seek.value=s.time;seek.style.setProperty('--elapsed',100*s.time/runTime+'%');
+ const time=filmTime(s.time);if(id('filmClock').textContent!==time){id('filmClock').textContent=time;seek.setAttribute('aria-valuetext',time+' · '+cuts[cut][1])}
  filmWords(s,cut,yi);
  const ease=(a,b)=>reduce?+(t>=a):d3.easeCubicInOut(clamp3((t-a)/(b-a)));
  const cx=w*(portrait?.5:.65),cy=portrait?h*.56:h*.465,R=Math.max(40,Math.min(w*(portrait?.395:.265),(h-(portrait?305:190))*.41));
