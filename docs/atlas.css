@@ -476,34 +476,22 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #starNet [data-edge] path,#starNet .leader{vector-effect:non-scaling-stroke}
 #starNet [data-edge] path{transition:stroke-width .34s,opacity .34s}
 #starNet .leader{opacity:.45;transition:opacity .22s}
-#starNet .tracer{opacity:0;stroke-dasharray:.17 .84;stroke-dashoffset:.18}
 #starNet .netPoint{transform-origin:0 0;transition:transform .24s,filter .24s;filter:drop-shadow(0 0 2px color-mix(in srgb,var(--hue) 44%,transparent))}
 #starNet :is(.targetNode,:focus-visible) .netPoint{transform:scale(1.27);filter:drop-shadow(0 0 2px var(--hue))}
 #starNet [data-node]:focus-visible text{text-decoration:underline;text-underline-offset:4px}
 #starNet .targetNode .leader{opacity:.88}
-@media(prefers-reduced-motion:no-preference){
- #starNet .traceAB .tracer{animation:edgeLight .95s cubic-bezier(.25,.5,.5,1) both}
- #starNet .traceBA .tracer{animation:edgeLight .95s ease-in-out reverse both}
- @keyframes edgeLight{0%{stroke-dashoffset:.18;opacity:0}24%,66%{opacity:.68}100%{stroke-dashoffset:-1;opacity:0}}
-}
 @media(max-width:800px){
  #other .skyRow .skyPoint{--dot:3.6px!important}
  #other .designLight .skyPoint{--dot:4.3px!important}
- #starNet .filament{stroke-width:.33}
 }
 #other .skyPoint .core{stroke-width:calc(var(--dot) * .43);opacity:.78}
 #other .skyPoint.linkedStar .core{stroke-width:calc(var(--dot) * .52);opacity:.95}
 #starNet .netCore{pointer-events:none}
 #starNet .netPoint{filter:drop-shadow(0 0 1.65px color-mix(in srgb,var(--hue) 65%,transparent))}
-#starNet [data-edge] .filament{stroke-width:.78;shape-rendering:geometricPrecision}
 #starNet .spine,.skyThread{shape-rendering:geometricPrecision}
 #starNet [data-node]:focus-visible text{fill:#fff}
-@media(max-width:800px){#starNet [data-edge] .filament{stroke-width:.65}}
-
 /* A year is one scene. Its arc weights, node radii and line reveals share a clock. */
-#starNet .yearTrace{opacity:0;stroke:#f7fbff;stroke-linecap:round;stroke-width:1.03;stroke-dasharray:.135 .865}
 #starNet.morphYear [data-edge],#starNet.morphYear [data-edge] path,#starNet.morphYear [data-node]{transition:none}
-#starNet.morphYear .tracer{animation:none;opacity:0}
 #starNet [data-edge].dormant{display:none}
 #starNet .netCore{transform-origin:0 0}
 #starNet .netStar{pointer-events:none}
