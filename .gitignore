@@ -27,3 +27,5 @@
 !/docs/.nojekyll
 
 !/docs/previews.bin
+
+!/build_embedding.py

@@ -15,12 +15,14 @@ for(const f of allowed){
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
-const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover'.split(' '));
+const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap'.split(' '));
 assert.deepEqual(Object.keys(dataset).sort(),'themes sources pca checks hold audit branches branchStats rows'.split(' ').sort());
 const ids=new Set();
 for(const r of dataset.rows){
  assert(/^N\d+$/.test(r.id)&&Object.hasOwn(dataset.sources,r.source));
  assert(Object.keys(r).every(k=>keys.has(k))&&!ids.has(r.uid));
+ if(Object.keys(r.subtags).length)assert(r.umap?.length===3&&r.umap.every(Number.isFinite));
+ else assert(!r.umap);
  ids.add(r.uid);
 }
 const pack=readFileSync('docs/previews.bin');
