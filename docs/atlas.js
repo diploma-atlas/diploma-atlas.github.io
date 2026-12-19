@@ -13,10 +13,10 @@ const has=(r,k)=>[...k].every(c=>r.codes.includes(c)),count=(a,k)=>a.reduce((s,r
  select=(k,def,items,v=f[k])=>'<select aria-label="'+def+'" data-select="'+k+'">'+choose('',def,v)+join(items,kv=>choose(kv[0],kv[1],v))+'</select>',
  facet=(k,def,items)=>'<div class="facet '+(f[k]?'chosen':'')+'"><i>'+icon(k)+'</i>'+select(k,def,items)+'</div>';
 function base(a){let ids=new Set();return a.filter(r=>!ids.has(r.id)&&ids.add(r.id))}
-function matches(r,p=f){return (!p.year||p.year==r.year||(p.year=='a'&&r.year<=2025)||(p.year=='b'&&r.year>=2022))&&(!p.source||p.source==r.source)&&(!p.omit||r.source!='USI')&&(!p.school||p.school==r.school)&&(!p.degree||p.degree==r.level)&&(!p.pool||r[p.pool]||!!D.audit?.probes[p.pool]?.items[r.uid])&&(!p.topic||(p.topic=='none'?!r.codes:has(r,p.topic)))}
+function matches(r,p=f){return (!p.year||p.year==r.year||(p.year=='a'&&r.year<=2025)||(p.year=='b'&&r.year>=2022))&&(!p.source||p.source==r.source)&&(!p.omit||r.source!='USI')&&(!p.school||p.school==r.school)&&(!p.degree||p.degree==r.level)&&(!p.pool||!!D.audit?.probes[p.pool]?.items[r.uid])&&(!p.topic||(p.topic=='none'?!r.codes:has(r,p.topic)))}
 
 let speed=1,cameraColor='white',showGrid=false,anim=null,screen=new Map(),splitPair=[2024,2025],divider=.5,splitData=[],stackData=[],display=0,changedYear=0,openFocus=null,boot=true,zoomTimer,oldMode,yearFrame=0;
-const pools=[['','전체 작품'],['read','공간 판독 285편'],['readR','현지 전용 145편'],['readG','거점 재구성 171편'],['readP','접근 변화 210편'],['readAll','세 조건 충족 98편']];
+const pools=[['','전체 작품']];
 const poolName=()=>D.audit?.probes[f.pool]?.name||pools.find(a=>a[0]==f.pool)?.[1]||'전체 작품', yearsText=()=>f.year=='a'?'2021–2025':f.year=='b'?'2022–2026':f.year||'2021–2026';
 const pulse=e=>{if(e&&!reduce)e.animate([{opacity:.35,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:305,easing:'ease-out'})}
 function filters(open){
@@ -81,6 +81,7 @@ function size(){
 }
 function moveUnderline(){let el=$('#modes .active');if(!el)return;id('modeLine').style.cssText='width:'+el.offsetWidth+'px;transform:translateX('+el.offsetLeft+'px)'}
 function layout(kind='filter'){
+ unthread();
  if(!W)return;
  endDawn();if(kind==='boot'&&mode==='land'&&regions&&!reduce)dawn=-1;
  document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode==mode);b.setAttribute('aria-pressed',b.dataset.mode==mode)})
@@ -89,7 +90,7 @@ function layout(kind='filter'){
  if(mode=='xy'){
  if(kind=='year'&&catalog3)selectYear3();else{
  let prev=document.activeElement?.dataset?.axis,priorCurve=document.activeElement?.dataset?.curve;
- html('axes',join(['PCA','X','read3'],k=>'<button data-curve="'+k+'" aria-pressed="'+(curve==k)+'" class="'+(curve==k?'active':'')+'">'+lensNames[k]+'</button>')+(curve=='X'?join(axes,(k,i)=>'<select aria-label="'+'XYZ'[i]+'축" data-axis="'+i+'">'+join(K,c=>choose(c,'XYZ'[i]+' '+T[c][0],k))+'</select>'):''))
+ html('axes',join(['PCA','X'],k=>'<button data-curve="'+k+'" aria-pressed="'+(curve==k)+'" class="'+(curve==k?'active':'')+'">'+lensNames[k]+'</button>')+(curve=='X'?join(axes,(k,i)=>'<select aria-label="'+'XYZ'[i]+'축" data-axis="'+i+'">'+join(K,c=>choose(c,'XYZ'[i]+' '+T[c][0],k))+'</select>'):''))
  if(priorCurve)$('[data-curve="'+curve+'"]')?.focus({preventScroll:true});if(prev)$('[data-axis="'+prev+'"]')?.focus({preventScroll:true});build3()
  }
  }else tools3()
@@ -273,7 +274,7 @@ function drawStars(){
  }else if(a&&t<.74&&!starting)for(let [key,r] of a.from)if(!drawn.has(key)&&inside(r.x,r.y))star5(r.x,r.y,1.07,'#ccd6f5',r.opacity*(1-t/.74)**2)
  screen=drawn;screen3=new Map(pins.map(d=>[d.r.uid,[d.x,d.y]]))
  if(three)q.sort((a,b)=>a.z-b.z)
- if(!stack&&!projecting&&mode!='net'&&!hot&&(!three||curve=='PCA')&&display>200){
+ if(!constellation&&!stack&&!projecting&&mode!='net'&&!hot&&(!three||curve=='PCA')&&display>200){
  ctx.lineWidth=.48;ctx.strokeStyle='#c0d4ff';ctx.globalAlpha=.072*(starting?soft:1)
  ctx.beginPath();for(let item of q){
  let {x,y,r,opacity}=item;if(opacity<.7||r.spark<.73)continue;
@@ -286,7 +287,7 @@ function drawStars(){
  let {x,y,z,m,r,opacity,pulse}=item,v=r.spark,hi=false,fav=false,lit=branchHot?!!r.subtags?.[branchHot]:mark?r.codes.includes(mark):!hot||r.codes===hot.codes||r===hot
  let c=fav?'#d8baff':hi?'#7ee5ef':pulse>.32?'#ffa37b':stack?tints[r.year-2021]:cameraColor=='source'?palette3[r.source]:mark&&lit?'#ffffff':v>.47?'#fffefa':'#cddcff'
  let rad=(three?item.radius:display<90?2.85:.62+1.02*v*v*v+(v>.99?.4:0))*sizeScale*m*(stack?.85:1)+pulse*1.5
- let intensity=opacity*(branchHot&&!lit?.24:1)*clamp3(.67+v*.29+z*.18,.25,1)*(lit||hi||fav?1:.24)
+ let intensity=(constellation&&!constellation.set.has(r)&&hot!==r ? .115 : 1)*opacity*(branchHot&&!lit?.24:1)*clamp3(.67+v*.29+z*.18,.25,1)*(lit||hi||fav?1:.24)
  star5(x,y,fav||hi?Math.max(2.55,rad):rad,c,intensity,v>.992||pulse>.62||fav)
  if(fav||hi||r===hot)circle(x,y,fav?5.1:4,null,c,.95)
  if(!item.leaving&&opacity>.42)hits.push(item)
@@ -315,6 +316,7 @@ function drawStars(){
   btn.dataset.level=level;btn.title=level==='map'?'세부 담론 확대':'화면 안의 세부 담론 목록';
   btn.setAttribute('aria-label',btn.title);btn.firstChild.textContent=level==='map'?'세부 담론':'담론 목록'
  }
+ if(constellation){hideBranches();drawThreads(now);return}
  if(magnify>=1.3&&!projecting)semanticZoom(q,used,now,magnify);else hideBranches();
  if(!inMotion&&(magnify>=3.2||hot||!id('topicLayer').childElementCount))label5(q,used,hot);if(hot&&hot.source!='target'&&drawn.has(hot.uid)){let pt=drawn.get(hot.uid);ctx.globalAlpha=1;circle(pt.x,pt.y,8,null,flare,1.6);circle(pt.x,pt.y,2.6,flare)}
  ctx.globalAlpha=pins.length?pins[0].opacity:1;for(let fn of drawPin)fn();ctx.globalAlpha=1
@@ -710,7 +712,7 @@ function drawRegions(now,amt,mark){
  }
  if(mark!==zoneMark){buildGlow(mark);zoneMark=mark}
  const alpha=amt*(start?u:1),unit=rx*tr.k/fieldR,side=unit*fieldSide;
- shadeRays(X(0)-side/2,Y(0)-side/2,side,alpha*(mark?.97:.88)*(1-.43*clamp3(Math.log2(tr.k)*.52)));
+ shadeRays(X(0)-side/2,Y(0)-side/2,side,alpha*(constellation ? .32 : 1)*(mark?.97:.88)*(1-.43*clamp3(Math.log2(tr.k)*.52)));
  ctx.save();ctx.globalCompositeOperation='lighter';ctx.translate(X(0)-side/2,Y(0)-side/2);
 
  ctx.globalCompositeOperation='lighter';ctx.scale(unit,unit);ctx.lineJoin='round';ctx.lineCap='round';
@@ -740,7 +742,7 @@ function begin5(){mountRegions();let hint=document.createElement('div');hint.id=
  document.addEventListener('pointerdown',e=>{if(!id('filterbody').hidden&&!e.target.closest('#controls'))filters(false);if(e.target===cv){anim=null;stop();requestPaint()}})
  cv.addEventListener('wheel',()=>{anim=null;stop()},{passive:true})
  document.addEventListener('keydown',e=>{
- if(e.key=='Escape'){if(!id('filterbody').hidden)id('filters').focus();filters(false);if(id('drawer').hidden)stop()}
+ if(e.key=='Escape'){if(id('drawer').hidden&&id('filterbody').hidden&&!id('finder').open)unthread(true);if(!id('filterbody').hidden)id('filters').focus();filters(false);if(id('drawer').hidden)stop()}
  if(tab!='map'||!id('drawer').hidden||id('finder').open||e.target.closest('input,select,button'))return
  if(e.code=='Space'&&mode!='split'){e.preventDefault();auto()}
  if(mode!='split'&&(e.key=='['||e.key==']')){stop();tick(e.key=='['?-1:1)}
@@ -756,6 +758,7 @@ function returnMap(){
 }
 
 function hit(x,y){
+ if(constellation){const point=threadHit(x,y);if(point)return point}
  let best=10,found=null;
  for(let t of hits){
  let dx=x-t.x,dy=y-t.y;
@@ -851,7 +854,7 @@ function move(e){
  if(changed||t.hidden){
   const r=h.r;
   const content=r?'<b>'+esc(r.title)+'</b><small>'+esc(part(r))+'</small>'+((mode=='xy'?cam.k:tr.k)>=1.3&&r.subtags?'<small>'+Object.keys(r.subtags).slice(0,3).map(t=>D.branches[t][0]).join(' · ')+'</small>':'')+(mode=='land'&&regions?'<small>'+[...r.codes].map(k=>T[k][0]).join(' · ')+'</small>':'')+(mode=='xy'&&h.raw?'<small>'+h.raw.map((v,i)=>(curve=='PCA'?'PC'+(i+1):trio()[i])+' '+(curve=='PCA'?v.toFixed(2):v>0?'있음':'없음')).join('　')+'</small>':''):'<b>'+T[h.k][0]+'</b><small>'+count(valid,h.k)+'편 · '+pct(count(valid,h.k),valid.length)+'</small>';
-  t.innerHTML='<div class="tipWords">'+content+'</div>';
+  t.innerHTML='<div class="tipWords">'+content+threadTip(r)+'</div>';
   if(r)showPreview(t,r);
   t.hidden=false
  }
@@ -945,10 +948,10 @@ function startMap(){
  // Respect direct input, including an early pause, year pick, zoom or filter.
  for(const event of ['pointerdown','keydown','wheel','click','change'])document.addEventListener(event,cancelIntroPlay,{capture:true,passive:true,once:true});
  input3();zoom=d3.zoom().touchable(()=>true).filter(e=>mode!='xy'&&mode!='split'&&(!e.ctrlKey||e.type=='wheel')&&!e.button).scaleExtent([.65,18]).wheelDelta(e=>-clamp3(e.deltaY*(e.deltaMode?22:1),-290,290)*(e.ctrlKey?.0101:.0021)).on('start',beginFlat).on('zoom',setFlat).on('end',endFlat);
- d3.select(cv).call(zoom).on('mousemove',move).on('mouseleave',cleanHover).on('click',e=>{if(mode=='xy'&&performance.now()<skipClick)return;let h=hit(...d3.pointer(e,cv));if(h?.r){if(mode=='xy'){halt3();focus3=h.r}else if(mode=='land')lock=h.r;cv.focus({preventScroll:true});details(h.r)}else if(h?.k)theme(h.k);else if(mode=='xy'||mode=='land'){focus3=lock=null;requestPaint()}});
+ d3.select(cv).call(zoom).on('mousemove',move).on('mouseleave',cleanHover).on('click',e=>{if(mode=='xy'&&performance.now()<skipClick)return;let h=hit(...d3.pointer(e,cv));if(h?.r?.localDesign){go('personal');return}if(h?.r){if(mode=='xy'){halt3();focus3=h.r}else if(mode=='land')lock=h.r;cv.focus({preventScroll:true});details(h.r)}else if(h?.k)theme(h.k);else if(mode=='xy'||mode=='land'){focus3=lock=null;requestPaint()}});
  id('plus').onclick=()=>mode=='xy'?zoom3(1.4):zoomFlat(1.5);
  id('minus').onclick=()=>mode=='xy'?zoom3(1/1.4):zoomFlat(1/1.5);
- id('home').onclick=()=>{lock=null;mode=='xy'?reset3():zoomTo(1)};id('play').onclick=auto;id('clear').onclick=reset;
+ id('home').onclick=()=>{unthread();lock=null;mode=='xy'?reset3():zoomTo(1)};id('play').onclick=auto;id('clear').onclick=reset;
  id('filters').onclick=()=>filters(id('filterbody').hidden);
  id('loading').hidden=true;begin5();size();boot=false;filtered('boot');new ResizeObserver(size).observe(field);
 }
@@ -1395,7 +1398,7 @@ const driftObserver=new ResizeObserver(([entry])=>{
 let family=null,familyTrail=[],familyWatch=new ResizeObserver(()=>{});
 function familyInit(r){
  const broad=!peerTags(r).length;
- return {r,lens:broad?'base':'all',tag:'',review:r.source==='target',chosen:'',compare:'',broad}
+ return {r,lens:broad?'base':'all',tag:'',chosen:'',compare:'',broad}
 }
 function openFamily(r,remember=false){
  if(!r)return;
@@ -1403,12 +1406,11 @@ function openFamily(r,remember=false){
  else familyTrail=[];
  family=familyInit(r);sub='lineage';go('trend')
 }
-const familyReading=r=>D.review[r.id]||D.controls[r.id];
 function familyData(state){
- const {r,lens,review,tag}=state;
+ const {r,lens,tag}=state;
  if(!peerIndex)peerIndex=createPeerIndex();
  const {basis,results}=scorePeers(r,lens);
- const pool=results.filter(a=>+a.d.year!==+r.year&&(!tag||a.shared.includes(tag))&&(!review||familyReading(a.d)?.codes==='RGP'));
+ const pool=results.filter(a=>+a.d.year!==+r.year&&(!tag||a.shared.includes(tag)));
  const columns=yearlist.map((year,i)=>{
   const origin=year==r.year;
   const candidates=origin?[{d:r,tags:basis,shared:basis,score:1}]:pool.filter(a=>a.d.year==year);
@@ -1434,24 +1436,23 @@ function familyData(state){
 }
 function renderFamily(intro){
  familyWatch.disconnect();if(!family)family=familyInit(all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5));
- const state=family,{r,lens,review,broad,tag}=state;
+ const state=family,{r,lens,broad,tag}=state;
  const model=familyData(state),{columns,nodes,edges,basis,pool,active}=model;
  const filters=peerAxes.filter(([v])=>peerProfile(r,v).length);
  const header='<div class="famTitle"><div><button class="famRoot" data-work="'+r.uid+'">'+esc(r.title)+'</button><p>'+esc(r.id+'　·　'+r.year+'　·　'+(S[r.source]))+'　·　'+(lens==='base'?'대범주':'세부 담론')+' '+basis.length+'개</p></div><div class="actions">'+(familyTrail.length?'<button class="txlink" id="famBack">이전 기준작</button>':'')+'<button class="secondary" id="famFind">기준작 변경</button></div></div>';
- const controls='<div class="filters"><select id="famLens" aria-label="공통 담론 비교 기준">'+join(filters,([v,title])=>choose(v,title,lens))+'</select><select id="famTag" aria-label="탐색할 공통 담론">'+choose('','공통 담론 전체',tag)+join(basis,k=>choose(k,peerName(k),tag))+'</select><button class="quiet" id="famReview" aria-pressed="'+review+'">전용·거점 재구성·접근 변화가 모두 확인된 사례만</button></div>';
+ const controls='<div class="filters"><select id="famLens" aria-label="공통 담론 비교 기준">'+join(filters,([v,title])=>choose(v,title,lens))+'</select><select id="famTag" aria-label="탐색할 공통 담론">'+choose('','공통 담론 전체',tag)+join(basis,k=>choose(k,peerName(k),tag))+'</select></div>';
  const note='<p class="famHelp">'+(broad?'이 기준작은 세부 분류가 없어 대범주로 비교합니다. ':'')+'기준작과 공통점이 있는 다른 연도 작품 '+fmt(pool.length)+'편 중 해마다 근접도순으로 최대 4편을 표시합니다. 이웃한 해의 두 작품이 기준작과 같은 항목을 공유할 때 선으로 잇습니다. 실제 영향 관계는 확인되지 않았습니다.</p>';
- const method='<details class="famHow"><summary>공통 담론 탐색 방법과 표본</summary><p>중복 기록을 제외한 설명문 3,880편에서 기준작과 연도가 다른 작품을 비교합니다. 각 열은 공개 연도입니다. 기준작보다 이른 작품은 선행 사례, 늦은 작품은 후속 시기의 사례로 읽습니다.</p><p>연도마다 위에서부터 건축적 근접도가 높은 순서입니다. 선택한 범위에서 두 작품이 공유하는 항목의 가중치 합을 전체 항목의 가중치 합으로 나눕니다. 드문 표현에 더 큰 가중치를 둡니다. 같은 점수는 공통 항목 수, 대범주 유사도, 고유키 순으로 정렬합니다. 추적할 담론을 지정하면 그 담론이 있는 후보만 남깁니다.</p><p>선은 이웃한 두 연도 작품과 기준작 세 곳에 공통된 항목이 있을 때 그립니다. 같은 담론이 다음 해에 보이지 않아도 건축적 관심이 사라졌다고 단정할 수 없습니다.</p><p>세 조건 필터는 공개 설명문 285편을 AI로 재판독한 표본에서 전용, 거점 재구성, 접근 변화가 모두 잡힌 사례로 한정합니다. 전체 작품의 전수 판독 결과가 아닙니다.</p></details>';
+ const method='<details class="famHow"><summary>공통 담론 탐색 방법과 표본</summary><p>중복 기록을 제외한 설명문 3,880편에서 기준작과 연도가 다른 작품을 비교합니다. 각 열은 공개 연도입니다. 기준작보다 이른 작품은 선행 사례, 늦은 작품은 후속 시기의 사례로 읽습니다.</p><p>연도마다 위에서부터 건축적 근접도가 높은 순서입니다. 선택한 범위에서 두 작품이 공유하는 항목의 가중치 합을 전체 항목의 가중치 합으로 나눕니다. 드문 표현에 더 큰 가중치를 둡니다. 같은 점수는 공통 항목 수, 대범주 유사도, 고유키 순으로 정렬합니다. 추적할 담론을 지정하면 그 담론이 있는 후보만 남깁니다.</p><p>선은 이웃한 두 연도 작품과 기준작 세 곳에 공통된 항목이 있을 때 그립니다. 같은 담론이 다음 해에 보이지 않아도 건축적 관심이 사라졌다고 단정할 수 없습니다.</p></details>';
  html('other',intro+'<section id="family">'+header+controls+note+'<div id="famScroll" tabindex="0" aria-label="연도별 공통 담론 연결"><div id="famPlot"></div></div><div id="famBridge"></div><div id="famProof"></div>'+method+'</section>');
  const repaint=key=>{state.chosen=state.compare='';trend();id(key)?.focus({preventScroll:true})};
  id('famLens').onchange=e=>{state.lens=e.target.value;state.tag='';repaint('famLens')};
  id('famTag').onchange=e=>{state.tag=e.target.value;repaint('famTag')};
- id('famReview').onclick=()=>{state.review=!state.review;repaint('famReview')};
  id('famFind').onclick=familyFinder;
  if(id('famBack'))id('famBack').onclick=()=>{family=familyTrail.pop();trend()};
  if(!active){
   id('famScroll').hidden=true;
   html('famProof','<p>이 조건에 맞는 다른 연도의 작품이 없습니다. 비교 기준을 넓히거나 추적할 담론을 바꿔 보세요.</p><button class="txlink" id="famReset">제한 해제</button>');
-  id('famReset').onclick=()=>{family={...familyInit(r),review:false};trend()};return
+  id('famReset').onclick=()=>{family={...familyInit(r)};trend()};return
  }
  familyPlot(model);
  familySelect(model,active,state.compare);
@@ -1513,8 +1514,8 @@ function familySelect(model,a,compare){
  const diff=(c,other)=>c.tags.filter(t=>!other.tags.includes(t)).map(peerName).join(' · ')||'없음';
  const terms=(v,k)=>(k.length===1?v.evidence?.[k]:v.subtags?.[k])?.slice(0,3).join(' · ')||'—';
  const work=(c,other)=>{
-  const v=c.d,reading=familyReading(v);
-  return '<article><p>'+esc(v.year+'　'+(S[v.source]||v.id)+'　'+(v.author||''))+'</p><button data-work="'+v.uid+'">'+esc(v.title)+'</button>'+(reading?'<p>재판독　'+esc(reading.reason)+'</p>':v.source==='target'?'<p>'+esc(v.summary)+'</p>':'')+'<p>이 작품에만　'+esc(diff(c,other))+'</p><div class="actions"><button class="txlink" data-work="'+v.uid+'">작품 보기</button>'+sourceLink(v)+(v!==r?'<button class="txlink" data-newroot="'+v.uid+'">기준작으로</button>':'')+'</div></article>'
+  const v=c.d;
+  return '<article><p>'+esc(v.year+'　'+(S[v.source]||v.id)+'　'+(v.author||''))+'</p><button data-work="'+v.uid+'">'+esc(v.title)+'</button>'+(v.source==='target'?'<p>'+esc(v.summary)+'</p>':'')+'<p>이 작품에만　'+esc(diff(c,other))+'</p><div class="actions"><button class="txlink" data-work="'+v.uid+'">작품 보기</button>'+sourceLink(v)+(v!==r?'<button class="txlink" data-newroot="'+v.uid+'">기준작으로</button>':'')+'</div></article>'
  };
  const group=model.columns[a.i];
  const bridge=common.filter(t=>model.basis.includes(t));
@@ -1959,15 +1960,16 @@ function drawer(name,s){removePeers();
 const infoRow=(a,b)=>b?'<div class="row"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>':'',toWork=r=>r.codes?'<button class="primary" data-focus="'+r.uid+'">지도에서 보기</button>':'',sourceLink=r=>/^https?:/.test(r.url)?link(r.url,'기관 원문'):'';
 function details(r,lens='all',history=[]){
  if(!r)return;
- let target=r.source=='target',reading=D.review[r.id]||D.controls[r.id],comparable=!!(r.codes||peerTags(r).length);
+ let target=r.source=='target',comparable=!!(r.codes||peerTags(r).length);
  let members=all.filter(d=>d.id==r.id&&d.uid!=r.uid)
  drawer(r.id+'　/　'+(S[r.source])+'　'+r.year,
  coverOf(r)+'<div class="meta">'+esc(r.kind)+'</div><h2>'+esc(r.title)+'</h2><p>'+esc(r.author)+'</p>'+badges(r)+'<div class="actions">'+toWork(r)+sourceLink(r)+'<button class="secondary" data-share="'+esc(r.uid)+'">작품 링크 복사</button>'+(comparable?'<button class="secondary" data-lineage="'+r.uid+'">공통 담론 탐색</button><button id="peerJump" class="secondary">건축적 근접성</button>':'')+'</div>'+
  '<div id="peerSlot"></div>'+infoRow('학교',r.school)+infoRow('과정',r.degree)+infoRow('스튜디오',r.studio)+infoRow('수상',r.award)+
  (members.length?'<h3>같은 작품의 다른 기록</h3>'+list(members):'')+
  branchInfo(r)+detailOfProbe(r)+'<h3>'+(target?'설계에서 읽은 단서':'분류 근거')+'</h3>'+(r.codes?join([...r.codes],k=>infoRow(T[k][0],(r.evidence[k]||[]).join(', ')))+infoRow('지형도 X / Y',r.x.toFixed(3)+' / '+r.y.toFixed(3))+infoRow('PC1 / 2 / 3',r.pc.map(v=>v.toFixed(3)).join(' / ')):'<p>'+(r.words?'사전에 일치하는 단어가 없습니다.':'분류할 수 있는 본문이 없습니다.')+'</p>')+
- (D.hold[r.uid]?'<h3>검증 표본의 독립 판독</h3><p>'+esc(D.hold[r.uid].reason)+'</p><p>'+[...D.hold[r.uid].codes].map(k=>T[k]?.[0]).join(' · ')+'</p>':'')+(reading?'<h3>설명문 재판독 · '+(reading.codes||'해당 없음')+'</h3><p>'+esc(reading.reason)+'</p><small>AI가 전용(R) · 거점 재구성(G) · 접근 변화(P)를 별도로 판독했습니다.</small>':'')+
+ (D.hold[r.uid]?'<h3>검증 표본의 독립 판독</h3><p>'+esc(D.hold[r.uid].reason)+'</p><p>'+[...D.hold[r.uid].codes].map(k=>T[k]?.[0]).join(' · ')+'</p>':'')+
  (comparable?'':'<p>공통점을 비교할 분류 근거가 부족합니다.</p>'))
+ organizeWork(r);
  if(comparable){
   showPeers(r,lens,history);
   id('peerJump').onclick=()=>id('peerSlot').scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
@@ -1981,22 +1983,22 @@ function theme(k){
  (group.length?'<h3>작품 살펴보기</h3>'+list(group.sort((a,b)=>b.year-a.year),8):''))
 }
 function focusPoint(r){
+ if(peer?.r===r&&r.source!=='target'){showConstellation(r,peer.lens);return}
  closeDrawer();filters(false);openMap();
  if(r.source=='target')show.mine=true;else if(!pts.includes(r)){f=defaults();if(!r.main)f.source=r.source}
  if(mode=='xy'){
- if(curve=='read3'&&!r.read&&r.source!='target'){curve='PCA';cam=rad3()}
  filtered('restore');aim3(r);return
  }
  mode='land';filtered('restore');lock=r.source=='target'?null:r;zoomTo(4,cx+r.mx*rx,cy+r.my*ry)
 }
 
 
-function go(k){clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
+function go(k){unthread();clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
  stop();closeDrawer();tab=k;filters(false);window.scrollTo(0,0);
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.dataset.go==tab))
  document.body.classList.toggle('onmap',k=='map');document.body.classList.remove('comparing');if(k=='map'){deferOrbit3(0);openMap();filtered('restore');return}
  id('mapPage').hidden=true;id('other').hidden=false;
- if(k=='trend')trend();if(k=='list')archive()
+ if(k=='trend')trend();if(k=='list')archive();if(k=='personal')personalPage()
 }
 function sample(){
  let options=D.audit?.probes[f.pool]?[...pools,[f.pool,poolName()]]:pools
@@ -2157,23 +2159,23 @@ function results(){
  html('results',join(a.slice(0,limit),r=>'<button data-work="'+r.uid+'" class="result"><small>'+r.id+'</small><b>'+esc(r.title)+wordNote(r)+'</b><small>'+esc(r.author)+'</small><small>'+S[r.source]+'　'+r.year+'</small><small class="constellation">'+skyRow(r)+'</small></button>')+(a.length>limit?'<button class="secondary more" data-more="1">50편 더 보기</button>':!a.length?'<p class="empty">조건에 맞는 작품이 없습니다.</p>':''))
 }
 function csv(){
- let keys=['id','year','title','author','school','source','level','url','codes','x','y','PC1','PC2','PC3','read','readR','readG','readP'],data=searchIn(rows,listQuery);
+ let keys=['id','year','title','author','school','source','level','url','codes','x','y','PC1','PC2','PC3'],data=searchIn(rows,listQuery);
  if(D.audit?.probes[f.pool]){
   keys.push('세부 탐색 조건','검출어');data=data.map(r=>({...r,'세부 탐색 조건':poolName(),'검출어':matchedWords(r)}))
  }
  let quote=s=>'"'+String(s??'').replace(/^[=+@-](?![0-9])/,"'$&").replaceAll('"','""')+'"';
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+keys.join(',')+'\r\n'+data.map(r=>keys.map(k=>quote(k.startsWith('PC')?r.pc?.[+k[2]-1]:k.startsWith('read')&&r.read?Number(!!r[k]):r[k])).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='Diploma-Atlas-'+data.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+keys.join(',')+'\r\n'+data.map(r=>keys.map(k=>quote(k.startsWith('PC')?r.pc?.[+k[2]-1]:r[k])).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='Diploma-Atlas-'+data.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
-const lensNames={PCA:'주제 유사도',X:'세 축 선택',read3:'재판독 285편'};
+const lensNames={PCA:'주제 유사도',X:'세 축 선택'};
 function hints(){
  let el=id('mapHint');if(!el)return;
  el.hidden=mode!='xy';if(el.hidden)return;
- let text={PCA:'15개 주제의 조합이 비슷할수록 가까이 모입니다.',X:'세 주제의 검출 여부에 따라 여덟 곳에 모입니다.',read3:'설명문에서 전용·거점·접근 변화를 다시 판독했습니다.'}[curve]
- let mini={PCA:'가까울수록 주제 조합이 비슷합니다',X:'세 주제로 나눈 여덟 가지 조합',read3:'설명문을 다시 읽은 표본'}[curve]
- el.innerHTML='<span>'+text+'</span><small>'+mini+'</small><button data-guide="1">'+(curve=='PCA'?'PCA 읽는 법':curve=='X'?'XYZ 읽는 법':'RGP 읽는 법')+'</button>';
+ let text={PCA:'15개 주제의 조합이 비슷할수록 가까이 모입니다.',X:'세 주제의 검출 여부에 따라 여덟 곳에 모입니다.'}[curve]
+ let mini={PCA:'가까울수록 주제 조합이 비슷합니다',X:'세 주제로 나눈 여덟 가지 조합'}[curve]
+ el.innerHTML='<span>'+text+'</span><small>'+mini+'</small><button data-guide="1">'+(curve=='PCA'?'PCA 읽는 법':'XYZ 읽는 법')+'</button>';
 }
 function trio(){
- return curve=='X'?axes.map(k=>T[k][0]):curve=='read3'?['현지 전용','거점 재구성','접근 변화']:['기존 건축 전용','집합 형성','공동 이용']
+ return axes.map(k=>T[k][0])
 }
 function combRows(){
  return [7,6,5,3,4,2,1,0].map(bits=>{
@@ -2187,10 +2189,10 @@ function whichGroup(k){
  drawer('해당 조합의 작품','<button class="txlink" data-guide="1">조합표로 돌아가기</button><h2>'+group.label+'</h2><p>'+fmt(group.rows.length)+'편'+(group.rows.length>60?' 중 앞의 60편':'')+'</p><div class="btnlist">'+list(group.rows,60)+'</div>')
 }
 function readVolume(){
- let pca=curve=='PCA',xyz=curve=='X',current=curve=='read3',marks=xyz?'XYZ':'RGP';
- let desc={PCA:'비슷한 주제의 작품을 찾으려면',X:'직접 고른 세 주제를 비교하려면',read3:'285편의 설명문에서 무엇을 확인했나?'}[curve]
- let note={PCA:'작품 한 편에 표시된 15개 주제의 조합을 세 방향으로 압축했습니다. 가까운 두 별을 눌러 실제로 어떤 주제를 공유하는지 확인하세요.',X:'화면 위에서 X, Y, Z에 담론을 하나씩 고르세요. 각 주제가 설명문에 등장하면 그 축의 이름이 붙은 쪽으로, 없으면 반대쪽으로 갑니다.',read3:'전용·연결·공동 이용 어휘가 모두 나온 143편과 나머지에서 따로 뽑은 142편을 AI가 다시 읽었습니다. 각 축의 글자가 있는 쪽은 해당 조건을 충족합니다. 후보작이 많이 포함되어 전체 비율로 해석할 수 없습니다.'}[curve]
- let axesInfo=pca?['구축·교육·공동 이용 등 여러 주제가 함께 나타날수록 값이 커집니다.','학습·문화 쪽에서 높고, 주거·공동생활 쪽에서 낮아지는 경향이 있습니다.','기후·자원·구축 쪽에서 높고, 도시 연결·공동 이용 쪽에서 낮아지는 경향이 있습니다.']:xyz?axes.map(k=>'본문에서 찾는 표현　'+({G:'재사용, 리모델링, 증축',H:'기억, 유산, 정체성',E:'학교, 전시, 교육',F:'디지털, 가상, 알고리즘',N:'감각, 지각, 음향',T:'유형학, 원형, 표준화',M:'목재, 모듈, 구조',K:'기후, 홍수, 탄소',L:'생태, 습지, 서식지',J:'재활용, 순환, 빗물',B:'농업, 제작, 공방',D:'주거, 아파트, 공동생활',C:'돌봄, 건강, 노인',A:'공공 공간, 개방, 공유',I:'단절, 연결, 도시 조직'})[k]):current?['남아 있는 건물을 현장에서 다시 쓰는가?','분리된 건물이나 장소의 관계를 재구성하는가?','누가 어디까지 갈 수 있는지가 달라지는가?']:['기존 건축을 새 용도로 쓰는가?','여러 거점을 하나의 집합으로 다루는가?','이용자 간의 공유 관계를 바꾸는가?'];
+ let pca=curve=='PCA',marks='XYZ';
+ let desc={PCA:'비슷한 주제의 작품을 찾으려면',X:'직접 고른 세 주제를 비교하려면'}[curve]
+ let note={PCA:'작품 한 편에 표시된 15개 주제의 조합을 세 방향으로 압축했습니다. 가까운 두 별을 눌러 실제로 어떤 주제를 공유하는지 확인하세요.',X:'화면 위에서 X, Y, Z에 담론을 하나씩 고르세요. 각 주제가 설명문에 등장하면 그 축의 이름이 붙은 쪽으로, 없으면 반대쪽으로 갑니다.'}[curve]
+ let axesInfo=pca?['구축·교육·공동 이용 등 여러 주제가 함께 나타날수록 값이 커집니다.','학습·문화 쪽에서 높고, 주거·공동생활 쪽에서 낮아지는 경향이 있습니다.','기후·자원·구축 쪽에서 높고, 도시 연결·공동 이용 쪽에서 낮아지는 경향이 있습니다.']:axes.map(k=>'본문에서 찾는 표현　'+({G:'재사용, 리모델링, 증축',H:'기억, 유산, 정체성',E:'학교, 전시, 교육',F:'디지털, 가상, 알고리즘',N:'감각, 지각, 음향',T:'유형학, 원형, 표준화',M:'목재, 모듈, 구조',K:'기후, 홍수, 탄소',L:'생태, 습지, 서식지',J:'재활용, 순환, 빗물',B:'농업, 제작, 공방',D:'주거, 아파트, 공동생활',C:'돌봄, 건강, 노인',A:'공공 공간, 개방, 공유',I:'단절, 연결, 도시 조직'})[k]);
  let part='<div class="axisInfo">'+join(axesInfo,(s,i)=>'<div><b>'+(pca?'PC'+(i+1):marks[i])+'</b><div><strong>'+(pca?'전체 차이의 '+D.pca[i]+'%':trio()[i])+'</strong><p>'+s+'</p></div></div>')+'</div>'
  let ex=pca?'<p>세 축은 작품 간 주제 차이의 33.32%를 설명합니다. 화면에서 겹쳐도 앞뒤 거리가 다를 수 있습니다. 회전한 뒤 작품의 설명문과 분류 근거를 함께 보세요.</p>':'<p>세 조건에 각각 있음과 없음이 있어 조합은 8가지입니다. 같은 무리 속 점의 간격은 겹침을 푼 결과입니다. 조건이 얼마나 강한지는 나타내지 않습니다.</p><h3>현재 화면의 조합별 작품 수</h3><p>진하게 표시한 글자가 해당 조건입니다. 행을 누르면 그 조합의 작품이 열립니다.</p><div class="comboList">'+join(combRows(),g=>'<button data-bits="'+g.bits+'" '+(!g.rows.length?'disabled':'')+' style="--portion:'+100*g.rows.length/Math.max(1,list3.length)+'%"><span class="flag3" aria-hidden="true">'+join([4,2,1],(m,i)=>'<i class="'+((g.bits&m)?'yes':'')+'">'+marks[i]+'</i>')+'</span><span>'+g.label+'</span><b>'+fmt(g.rows.length)+'편</b></button>')+'</div>'
  let choices=join(Object.keys(lensNames),k=>'<button data-lens="'+k+'" aria-pressed="'+(k==curve)+'">'+lensNames[k]+'</button>')
@@ -2205,7 +2207,7 @@ function guide(){
  split:['어떤 담론의 비중이 달라졌을까?','기준 시기는 파랑, 비교 시기는 주황입니다. 한 시기 안에서는 중복 작품을 합치고, 분류되지 않은 작품까지 포함해 분석 가능한 모든 설명문을 분모로 씁니다. 두 비율의 차이는 반올림 전에 계산한 퍼센트포인트(%p)입니다.','작품까지 확인하기','담론 행을 고르면 두 시기의 편수와 비율이 표시됩니다. 편수를 눌러 원문이 있는 작품을 보거나 작품 위치 대조에서 밝게 빛나는 해당 담론의 작품을 확인하세요. 가운데 손잡이로 좌우 범위를 조절합니다.'],
  net:['어떤 담론이 함께 등장할까?','별은 담론입니다. 별이 클수록 해당 담론을 언급한 작품이 많습니다. 선의 밀도와 밝기는 선택한 기준의 상대적인 크기입니다. 전체 화면에서는 상위 26쌍까지 연결합니다. 별을 누르면 해당 담론을 고정하고 모든 연결을 봅니다.','편수와 연관도','편수는 두 담론이 함께 나온 작품 수입니다. 연관도는 이 수를 각 담론의 작품 수의 기하평균으로 나눈 값입니다. 작품이 적을 때도 큰 값이 나올 수 있어 편수를 함께 표시합니다. 함께 등장한다는 사실만으로 두 담론의 인과관계를 알 수는 없습니다.']
  }[mode]
- drawer('지도 읽는 법','<div class="reader"><h2>'+entries[0]+'</h2><p>'+entries[1]+'</p><h3>'+entries[2]+'</h3><p>'+entries[3]+'</p>'+(mode=='land'?'<button class="primary" data-viewareas="1">영역색 살펴보기</button><p>확대하면 세부 담론의 이름과 현재 화면의 해당 작품 수가 나타납니다. 한 작품이 여러 담론에 포함될 수 있습니다. 이름을 누르면 작품 목록이 열리고, 더 확대하면 작품명이 보입니다.</p><p>가는 선은 같은 주제 조합을 가진 일부 이웃을 이으며, 전환 중 궤적은 같은 작품의 이동입니다.</p>':'')+(surveys()?'':'<h3>연도와 작품 수</h3><p>큰 수는 이 화면에 표시할 수 있는 작품 수, 옆의 작은 수는 조건에 포함되는 전체 작품 수입니다. 연도를 누르거나 재생하고, 지도에 초점을 둔 채 대괄호 키로 앞뒤 연도를 선택하세요.</p>')+'<h3>입체 지도 선택하기</h3><div class="btnlist">'+join([['PCA','비슷한 주제의 작품 찾기'],['X','주제 세 개 직접 고르기'],['read3','설명문 재판독 결과 비교']],([k,t])=>'<button data-lens="'+k+'">'+t+'<small>'+lensNames[k]+'</small></button>')+'</div><h3>담론 목록</h3><button class="txlink" data-probes="1">세부 경향 비교</button><div class="btnlist">'+join(K,k=>'<button data-theme="'+k+'">'+sw(k)+T[k][0]+'<small>'+T[k][1]+'</small></button>')+'</div><button class="secondary" data-checks="yes">분류 검증 보기</button></div>')
+ drawer('지도 읽는 법','<div class="reader"><h2>'+entries[0]+'</h2><p>'+entries[1]+'</p><h3>'+entries[2]+'</h3><p>'+entries[3]+'</p>'+(mode=='land'?'<button class="primary" data-viewareas="1">영역색 살펴보기</button><p>확대하면 세부 담론의 이름과 현재 화면의 해당 작품 수가 나타납니다. 한 작품이 여러 담론에 포함될 수 있습니다. 이름을 누르면 작품 목록이 열리고, 더 확대하면 작품명이 보입니다.</p><p>가는 선은 같은 주제 조합을 가진 일부 이웃을 이으며, 전환 중 궤적은 같은 작품의 이동입니다.</p>':'')+(surveys()?'':'<h3>연도와 작품 수</h3><p>큰 수는 이 화면에 표시할 수 있는 작품 수, 옆의 작은 수는 조건에 포함되는 전체 작품 수입니다. 연도를 누르거나 재생하고, 지도에 초점을 둔 채 대괄호 키로 앞뒤 연도를 선택하세요.</p>')+'<h3>입체 지도 선택하기</h3><div class="btnlist">'+join([['PCA','비슷한 주제의 작품 찾기'],['X','주제 세 개 직접 고르기']],([k,t])=>'<button data-lens="'+k+'">'+t+'<small>'+lensNames[k]+'</small></button>')+'</div><h3>담론 목록</h3><button class="txlink" data-probes="1">세부 경향 비교</button><div class="btnlist">'+join(K,k=>'<button data-theme="'+k+'">'+sw(k)+T[k][0]+'<small>'+T[k][1]+'</small></button>')+'</div><button class="secondary" data-checks="yes">분류 검증 보기</button></div>')
 }
 function detailOfProbe(r){
  let g=D.audit?.probes[f.pool],keys=g?.items[r.uid];
@@ -2237,7 +2239,7 @@ function splitTopics(){
  return '<div class="report probes">'+fineTopics(items)+'<p class="note">어휘는 설계 논지를 검토할 단서입니다. 이탈리아어 전치사 ai가 AI로 집계된 5편을 확인해 세부 검색에서는 대문자 AI만 약어로 인정했습니다. 비교를 위해 기존 대범주 수치는 유지합니다.</p><h3>여러 범주에 흩어진 의제</h3><p class="note">왼쪽은 전체 설명문에서 찾은 후보입니다. 오른쪽 작품을 열어 대범주가 놓친 논점을 확인하세요. 언어별 표현과 문맥에 따라 검출 차이가 있어 빈도 순위로 해석할 수 없습니다.</p>'+b+'</div>'
 }
 function validity(){
- return '<div class="spread"><div class="report prose"><h3>작품이 언급하는 것과 설계가 바꾸는 것</h3><p>15개 지표는 설명문에 어떤 어휘가 등장하는지 보여줍니다. 건축물의 용도, 설계 수법, 사회적 의제가 섞여 있어 이 수치만으로 작품의 주장을 판정하기 어렵습니다.</p><p>5개 기관에서 연도별 두 편씩 뽑은 58편을 별도 AI가 주·부논지로 읽었습니다. 학습과 문화는 어휘 25편 중 10편에서만 판독과 일치했습니다. 생태는 양쪽 모두 6편을 골랐지만 공통 작품은 2편이었습니다.</p></div><div class="report prose"><h3>공간을 다시 읽은 285편</h3><p>전용·연결·공동 이용 어휘가 모두 잡힌 143편과 나머지에서 층화 표집한 142편입니다. 아래 표본은 의도적으로 후보를 많이 포함합니다. 단순 비율을 전체 작품에 적용할 수 없습니다.</p><div class="btnlist">'+join(pools.slice(1),([k,t])=>'<button data-readset="'+k+'">'+t+'<small>색인 열기</small></button>')+'</div></div></div>'+
+ return '<div><div class="report prose"><h3>작품이 언급하는 것과 설계가 바꾸는 것</h3><p>15개 지표는 설명문에 어떤 어휘가 등장하는지 보여줍니다. 건축물의 용도, 설계 수법, 사회적 의제가 섞여 있어 이 수치만으로 작품의 주장을 판정하기 어렵습니다.</p><p>5개 기관에서 연도별 두 편씩 뽑은 58편을 별도 AI가 주·부논지로 읽었습니다. 학습과 문화는 어휘 25편 중 10편에서만 판독과 일치했습니다. 생태는 양쪽 모두 6편을 골랐지만 공통 작품은 2편이었습니다.</p></div></div>'+
  '<div class="report"><h3>58편의 지표별 대조</h3><p class="note">κ는 우연에 의한 일치를 보정합니다. 드문 주제는 한두 편의 차이에도 값이 크게 움직입니다. 같은 계열의 AI 판독이며 외부 전문가 검증은 거치지 않았습니다. 주제명을 누르면 두 판정이 달랐던 사례를 볼 수 있습니다.</p><div class="wide"><table><thead><tr><th>담론</th><th>어휘 탐지</th><th>논지 판독</th><th>양쪽 공통</th><th>κ</th></tr></thead><tbody>'+join(D.checks,o=>'<tr><td><button data-dispute="'+o.code+'">'+sw(o.code)+T[o.code][0]+'</button></td><td>'+o.auto+'</td><td>'+o.review+'</td><td>'+o.both+'</td><td>'+o.kappa+'</td></tr>')+'</tbody></table></div></div>'+
  '<div class="report prose"><h3>다음 판독에서 나눌 항목</h3><p>도시 연결은 보행·교통망, 도시 조직 복구, 여러 건물의 상호 의존으로 구분합니다. 공동 이용은 물리적 출입, 프로그램 공유, 운영 권한을 각각 묻습니다. 전용은 기존 건물의 용도 전환, 구조의 보강·증축, 부재의 이동·재사용으로 구별합니다.</p><p>학습과 문화에서는 교육시설과 전시·공연 용도를 구분하고, 지역과 생산은 농업·생산 기반과 공방·교육 프로그램을 분리합니다. 생태는 일반적 환경 서술과 특정 종·서식지를 위한 공간 개입을 구분합니다. 이 세부 항목들은 다음 검증을 위한 제안입니다.</p></div>'
 }
@@ -2261,7 +2263,7 @@ function find(){
 function search(){if(!zoom)return;stop();closeDrawer();id('search').value='';id('finder').showModal();find();id('search').focus()}
 id('close').onclick=id('shade').onclick=closeDrawer;id('about').onclick=()=>zoom&&about();id('read').onclick=guide;id('pickall').onclick=sample;
 id('searchOpen').onclick=search;id('esc').onclick=()=>id('finder').close();id('search').oninput=find;
-document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeDrawer();filters(false)}if(e.key=='/'&&!e.target.matches('input,select')){e.preventDefault();search()}if(e.key=='Enter'&&e.target==id('search')){e.preventDefault();$('#found .result')?.click()}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeDrawer();filters(false)}if(e.key=='/'&&!e.target.matches('input,select,textarea')){e.preventDefault();search()}if(e.key=='Enter'&&e.target==id('search')){e.preventDefault();$('#found .result')?.click()}});
 document.addEventListener('change',e=>{let k=e.target.dataset.select;if(k=='study'){study=e.target.value;if(study=='USI')noUsi=false;trend()}if(k=='degreeStudy'){degree=e.target.value;trend()}});
 document.addEventListener('click',e=>{
  let b=e.target.closest('[data-line],button');if(!b||!zoom)return;let d=b.dataset;
@@ -2291,17 +2293,16 @@ const clamp3=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 // Year changes only select from the fixed 3D layout. Leave the orbit and controls intact.
 let catalog3=null;
 function selectYear3(){
- const visible=curve=='PCA'?pts:curve=='read3'?rows:valid;
+ const visible=curve=='PCA'?pts:valid;
  places=list3=visible.map(r=>catalog3.get(r.uid)).filter(Boolean);
  if(focus3&&focus3.source!='target'&&!list3.some(p=>p.r===focus3))focus3=null
 }
 function build3(){
- let pc=curve=='PCA',read=curve=='read3',old=read;
- let abc=pc?[]:old?['R','G','P']:axes;
- axes3=pc?D.pca.map((p,i)=>'PC'+(i+1)+' · '+p+'%'):read?['R · 현지 전용','G · 거점 재구성','P · 접근 변화']:old?['R · 기존 건축 전용','G · 집합 형성','P · 공동 이용']:axes.map((k,i)=>'XYZ'[i]+' · '+T[k][0]);
+ let pc=curve=='PCA';
+ axes3=pc?D.pca.map((p,i)=>'PC'+(i+1)+' · '+p+'%'):axes.map((k,i)=>'XYZ'[i]+' · '+T[k][0]);
  bounds3=pc?[[-1.1,2.3],[-1.45,1.35],[-1.45,1.95]]:[[-1.4,1.4],[-1.4,1.4],[-1.4,1.4]];
- const vec=r=>pc?r.pc:abc.map(k=>(read&&r.source!='target'?(D.review[r.id]||D.controls[r.id]).codes:r.codes).includes(k)?.89:-.89);
- let groups=d3.group(pc?all.filter(d=>d.pc):read?all.filter(d=>d.read):all.filter(d=>d.words),r=>vec(r).join('/'));catalog3=new Map();
+ const vec=r=>pc?r.pc:axes.map(k=>r.codes.includes(k)?.89:-.89);
+ let groups=d3.group(pc?all.filter(d=>d.pc):all.filter(d=>d.words),r=>vec(r).join('/'));catalog3=new Map();
  for(let g of groups.values()){
  let radius=showSpace?(pc?Math.min(.177,.021*Math.cbrt(g.length)*1.57):Math.min(.42,.134*Math.cbrt(g.length))):0;
  g.forEach((r,i)=>{
@@ -2450,7 +2451,335 @@ function nearby3(selected,q,usable,used){
 
 
 
-init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(v==='cinema')startCinema();else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
+
+// A work has two primary destinations. Keep provenance and sharing separate.
+function organizeWork(r){
+ const actions=$('#detail .actions'),meta=$('#detail > .meta');
+ if(!actions||!meta)return;
+ const head=document.createElement('section'),dest=document.createElement('div'),refs=document.createElement('div');
+ head.className='workHeading';dest.className='workDest';refs.className='workRefs';
+ meta.before(head);
+ for(const selector of ['h2','p','.badges']){
+  const item=meta.nextElementSibling;
+  if(item?.matches(selector))head.append(item)
+ }
+ for(const b of [...actions.children])(b.matches('[data-focus],[data-lineage]')?dest:refs).append(b);
+ head.append(dest,refs);
+ actions.remove();meta.remove();
+ id('peerSlot').insertAdjacentHTML('afterend',infoRow('분류 자료',r.kind));
+}
+let constellation=null;
+function unthread(reset=false){
+ if(!constellation)return;
+ constellation=null;id('linkedWorks')?.remove();document.body.classList.remove('hasLinks');
+ cleanHover();lock=null;
+ if(reset&&tab==='map'&&mode==='land')zoomTo(1)
+}
+function showConstellation(r,lens){
+ if(!peerIndex)peerIndex=createPeerIndex();
+ const {top}=scorePeers(r,lens);
+ stop();endDawn();halt3();focus3=lock=null;focusArea=branchHot='';f=defaults();mode='land';
+ go('map');
+ const plotted=new Map(pts.map(d=>[d.id,d]));
+ const root=r.localDesign?r:plotted.get(r.id);
+ if(!root){details(r,lens);return}
+ const links=top.map(m=>({...m,point:plotted.get(m.d.id)}));
+ const visible=links.filter(m=>m.point);
+ const points=[root,...visible.map(m=>m.point)];
+ constellation={root,r,lens,links,visible,set:new Set(points),start:performance.now(),selected:null};
+ const rail=document.createElement('section');
+ rail.id='linkedWorks';rail.setAttribute('aria-label','건축적 근접성');
+ document.body.classList.add('hasLinks');id('controls').prepend(rail);
+ rail.innerHTML='<button class="anchorWork" title="'+esc(r.title)+'">'+esc(r.title)+'</button>'+
+ '<div class="linkStatus"><span>'+peerAxes.find(a=>a[0]===lens)[1]+' · '+visible.length+'편 연결</span><button id="linkList">목록'+(links.length!==visible.length?' '+links.length+'편':'')+'</button><button id="unlink">연결 해제</button></div>'+
+ '<div class="threadRail">'+join(visible,(m,i)=>'<button data-rank="'+i+'" data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'</span><small>'+Math.round(m.score*100)+'점</small></button>')+'</div>';
+ $('.anchorWork').onclick=()=>r.localDesign?go('personal'):details(r,lens);
+ id('unlink').onclick=()=>unthread(true);
+ id('linkList').onclick=threadList;
+ for(const el of rail.querySelectorAll('[data-rank]')){
+  el.onmouseenter=el.onfocus=()=>{if(constellation){constellation.selected=visible[+el.dataset.rank].point;requestPaint()}};
+  el.onmouseleave=el.onblur=()=>{if(constellation){constellation.selected=null;requestPaint()}}
+ }
+ const [x0,x1]=d3.extent(points,p=>p.mx),[y0,y1]=d3.extent(points,p=>p.my);
+ zoomTo(clamp3(1.75/Math.max(.1,x1-x0,y1-y0),.84,3.8),cx+rx*(x0+x1)/2,cy+ry*(y0+y1)/2);
+ requestPaint()
+}
+function threadList(){
+ const {r,lens,links,visible}=constellation;
+ drawer('건축적 근접성','<h2>'+esc(r.title)+'</h2><p>'+peerAxes.find(a=>a[0]===lens)[1]+' 기준 · '+links.length+'편 중 '+visible.length+'편 연결</p>'+
+ '<p>선은 기준작과 공통 항목이 있는 작품을 잇습니다. 선의 길이는 근접도와 무관합니다.'+(visible.length<links.length?' 대범주 좌표가 없는 작품은 이 목록에만 표시합니다.':'')+'</p>'+peerRows(links))
+}
+function peerRows(links){
+ return '<div class="matchList">'+join(links,m=>'<button data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'<small>'+esc(S[m.d.source])+' · '+m.d.year+('point' in m&&!m.point?' · 좌표 없음':'')+'<br>'+esc(m.shared.map(peerName).join(' · '))+'</small></span><b>'+Math.round(m.score*100)+'점</b></button>')+'</div>'
+}
+function threadTip(r){
+ if(!constellation||!r)return '';
+ const m=constellation.visible.find(a=>a.point===r);
+ return m?'<small class="peerNumber">근접도 '+Math.round(m.score*100)+'점 · '+esc(m.shared.map(peerName).join(' · '))+'</small>':''
+}
+function drawThreads(now){
+ const {root,visible,selected,start}=constellation;
+ const x=X(root.mx),y=Y(root.my),focus=selected||hover?.r;
+ const nodes=[{r:root,x,y}],parts=[];
+ ctx.save();ctx.globalAlpha=1;
+ visible.forEach(({point:r,score},i)=>{
+  const a=X(r.mx),b=Y(r.my),active=r===focus;
+  const t=reduce?1:clamp3((now-start-45*i)/560);
+  if(t<1)requestPaint();
+  const u=1-(1-t)**3;
+  line(x,y,x+(a-x)*u,y+(b-y)*u,active?'#ff926f':'rgba(221,234,255,'+(.32+score*.43)+')',active?1.3:.8);
+  if(t>.5)nodes.push({r,x:a,y:b,active});
+  parts.push(active)
+ });
+ const labels=id('linkedWorks').querySelectorAll('[data-rank]');
+ labels.forEach((b,i)=>{if(parts[i]!==b.classList.contains('lit'))b.classList.toggle('lit',parts[i])});
+ constellation.markers=nodes;
+ nodes.slice().reverse().forEach(({r,x,y,active})=>{
+  const base=r===root,c=base||active?flare:'#f6faff';
+  circle(x,y,base?8:active?6:4,'#060910',c,base?1.2:.8);circle(x,y,base?3.5:2,c);
+
+ });
+ ctx.restore()
+}
+function threadHit(x,y){
+ let best=14,hit=null;
+ for(const p of constellation.markers||[]){
+  const d=Math.hypot(x-p.x,y-p.y);
+  if(d<best){best=d;hit=p}
+ }
+ return hit
+}
+
+
+
+// Isolated draft. Neither the text nor the resulting point enters the public corpus.
+const localKey='diploma-atlas.design.v1';
+const localPatterns={
+ "G": "\\bre[- ]?us(?:e[ds]?|ing)\\b|retrofit|renovat|repurpos|refurbish|reappropriat|rehabilitat(?:ion|ing) of .{0,28}(?:building|factory|warehouse)|conver(?:t|sion).{0,32}(?:existing|former|abandoned)|(?:existing|former|abandoned).{0,28}(?:into |transfor|adapt|conver)|umnutz|weiternutz|umbau|weiterbau|nachnutz|sanier|revitalisier|bestandsgebäude|nutzung des bestands|riuso|riutilizz|recupero di|재사용|재활용|재이용|리노베|리모델|용도\\s*변경|전용하|전환하.{0,6}기존|(?:폐교|폐공장|기존\\s*건|유휴\\s*시설|빈집|옛\\s*건).{0,35}(?:활용|재생|전환|보존|유지|살리)|증축",
+ "H": "\\bmemor(?:y|ies|ial)|commemorat|\\bheritage|cultural identity|collective identity|historical (?:trace|layer|narrative)|denkmal|erinnerung|gedächtnis|kulturerbe|baugeschichte|identität|memoria|patrimonio|기억|추모|유산|기념비|역사적|정체성|장소성|흔적",
+ "E": "\\blearning\\b|educati|\\bschools?\\b|librar(?:y|ies)|museum|theat(?:re|er)|cultural (?:cent|space|hub|institution|production|facility)|\\bartists?\\b|\\bexhibition|bibliothek|schule|bildung|kulturzentrum|ausstellung|kunsthalle|universität|scuola|biblioteca|museo|도서관|열람실|교육|학교|학습|전시[실공장회]|미술관|박물관|극장|공연|문화\\s*(?:시설|공간|센터|예술)|예술가",
+ "F": "\\bdigital|\\bvirtual|\\balgorith|artificial intelligence|data cent|\\bAI\\b|robotic|metaverse|datenzentr|künstliche intelligenz|algorithm|virtuell|디지털|가상\\s*(?:공간|세계|현실)|인공지능|데이터\\s*센터|로봇|메타버스|알고리즘",
+ "N": "\\bsensor(?:y|ial)|embodied experience|phenomenolog|spatial perception|perception of|tectonic expression|spatial sequence|haptic|choreograph|\\bacoustic|wahrnehmung|raumfolge|sinnlich|räumliche sequenz|raumgefühl|akustik|percezione|감각|지각적|공간\\s*경험|시퀀스|촉각|청각|음향|공간의\\s*연속",
+ "T": "typolog|archetyp|standardis(?:ed|ation)|standardiz(?:ed|ation)|prototyp|grundtyp|표준화|유형학|원형적|프로토타입|건축\\s*유형|주거\\s*유형|공간\\s*유형",
+ "M": "\\btimber|rammed earth|\\bbrick|\\bwooden|materiality|tectonic|modular|structural system|construction method|prefabric|demountable|disassembly|load[- ]bearing|reversible construction|holz|lehm|tragwerk|vorfertigung|bauweise|modular|konstruktion|materialität|ziegel|legno|struttura portante|목재|목조|(?<!구)조적(?:조|벽|식|을|의|으로|\\s)|벽돌|구법|구조체|구조\\s*시스템|(?<!도)시공(?!간)|모듈|재료|재질|프리패브|가변형|가변적",
+ "K": "climat|carbon|flood|decarbon|thermal comfort|passive cooling|sea.level|heat island|energy efficien|renewable energy|klima|hochwasser|co2|energieeffizien|wärmeschutz|überflutung|기후|탄소|침수|홍수|해수면|단열|에너지\\s*(?:전환|절감|자립|효율)|폭염|열섬|온난화",
+ "L": "ecolog|biodivers|ecosystem|wetland|habitat[s]?\\b|non.human|multispecies|re[w-]ild|renaturier|ökolog|artenvielfalt|lebensraum|naturraum|biodiversità|생태|서식|습지|비인간|생물\\s*다양|갯벌|동식물|자연\\s*복원",
+ "J": "circular (?:econom|material|construction)|recycl|upcycl|waste|resource (?:flow|loop)|water (?:system|infrastructure|management|treatment|cycle)|rainwater|biomass|material cycle|kreislauf|wiederverwend|baustoff|abfall|regenwasser|riciclo|자원|재활용|폐기물|쓰레기|소각장|물\\s*순환|빗물|자재\\s*순환|(?<!지)하수|업사이클",
+ "B": "food production|agricultur|manufactur|\\bworkshop|productive landscape|\\bcraft(?:s|ing)?\\b|cooperativ|co-operativ|local (?:econom|production|industr)|\\bfarming|handwerk|werkstatt|werkstätten|landwirtschaft|produktion|genossenschaft|artigian|produzione|공방|제작|작업장|생산|농업|경작|수공업|협동조합|지역\\s*경제|제조",
+ "D": "\\bhousing|co[- ]?living|collective living|domestic(?:ity| space| life)|dwelling|residential|apartments?|affordable homes|cohousing|wohn|habitação|abita(?:re|zion)|주거|주택|공동생활|아파트|거주|집합주|가사\\s*노동",
+ "C": "\\bcare\\b|health|hospital\\b|well.?being|elderly|ageing|aging population|dementia|healing|mental illness|therapeutic|hospice|pflege|gesundheit|senioren|krankenhaus|therapie|cura degli|돌봄|노인|고령|재활(?!용|성)|치유|의료|병원|건강|복지|요양|치매",
+ "A": "public (?:access|space|realm|square|route|ground|life)|accessible to|open to (?:the )?public|shared (?:space|facilit|use|courtyard)|\\bcommons\\b|social justice|inclusiv|inequalit|participatory|civic (?:space|life|centre)|öffentlich\\w* (?:raum|platz|nutzung|zugang|bereich|weg|freiraum)|zugänglich|teilhabe|gemeinschaftlich|spazio pubblico|공공\\s*(?:성|공간|보행|영역|광장|동선|접근)|공유\\s*(?:공간|마당|시설)|공동\\s*(?:이용|사용|공간)|개방|접근권|시민.{0,12}(?:이용|접근|공유)|소외|불평등",
+ "I": "reconnect|connect(?:ing|s)? (?:the |two |different |both )(?:city|district|neighbou?rhood|building|site|park|river|bank|urban|public|station|campus)|urban (?:fabric|connection|fragment|stitch|continuity|network)|pedestrian|mobility|master\\s?plan|public transport|railway|urban barrier|architectural ensemble|fußgänger|fussgänger|mobilität|städtebaul|wegenetz|vernetzung|verbindung zwischen|bahnhof|durchwegung|ricucir|pedonale|도시\\s*조직|도시\\s*연결|보행|동서축|단절|연결로|철도|대중교통|마스터플랜|건축적\\s*집합|건축군|가로망|도시.{0,12}잇는|동선.{0,12}연결",
+ "G0": "adaptive re-?use|repurpos\\w* (?:an? |the )?(?:old |existing |former |abandoned |derelict |disused |vacant )?(?:build|site|factory|industr|warehouse|church|school|mill|structure)|conversion of (?:an?|the) (?:former |existing |old )?(?:build|factory|church|warehouse|mill|office|industr)|umnutzung|riuso|riconversion|réaffectation|용도\\s*변경|용도\\s*전환|전용하|재가동",
+ "G1": "retrofit|renovat|refurbish|sanierung|sanieren|ristrutturazion|rénovation|리모델|리노베|개보수|성능\\s*개선|그린\\s*리모델링",
+ "G2": "(?:building|rooftop|vertical|horizontal|school|museum|roof|lateral|storey|library) extension|extension (?:of|to) (?:the |an? )?(?:existing|building|old|school|museum|historic|library)|additional (?:storeys?|floors?)|aufstockung|anbau an|erweiterung (?:des|der|eines)|ampliamento|sopraelevazion|surélévation|증축|증설",
+ "G3": "partial (?:demolition|removal|dismantl)|selective (?:demolition|deconstruction|removal)|remov(?:e|al of|ing) (?:the |existing )?(?:slabs?|floors?|walls?|roofs?|facades?)|teilrückbau|teilabriss|rückbau|demolizione parziale|부분\\s*철거|일부.{0,10}철거|선택적.{0,6}해체",
+ "G4": "(?:retai[n]\\w*|preserv\\w*|reus\\w*|keep\\w*).{0,40}(?:existing structure|structural frame|original structure|existing fabric|concrete frame|building shell|load.bearing)|(?:existing (?:shell|structure|frame)|concrete frame).{0,36}(?:retain|preserv|insert|kept|reus)|insert\\w* (?:a |an |the )?new.{0,30}(?:existing|historic)|bestandstragwerk|erhalt.{0,22}tragstruktur|struttura esistente|기존.{0,18}(?:골조|구조체|뼈대|외벽).{0,18}(?:유지|살리|남기|활용|보존|삽입)",
+ "G5": "(?:abandoned|former|disused|derelict|vacant|obsolete) (?:industrial|factor|warehouse|steelwork|power station|shipyard|mill|brewery)|industrial heritage|post.industrial|industriebrach|ehemalige\\w* (?:fabrik|industrie)|archeologia industriale|ex fabbrica|산업\\s*유산|폐\\s*(?:공장|산업시설|창고|발전소)|유휴\\s*산업",
+ "G6": "(?:reus(?:e[ds]?|ing)|re.use|repurpos\\w*|re.program\\w*|reactivat\\w*).{0,42}\\b(?:buildings?|structures?|warehouses?|factories|church|roofs?|factory|school|hall|apartments?|tower|offices?)\\b|(?:buildings?|warehouses?|church|factory|towers?|offices?) (?:can be |is |are |to be |being )?(?:reused|repurposed|reprogrammed)|umbau\\b|bestandsgebäude|weiterbauen|edifici[oi] esistent|(?:기존|유휴|비어).{0,12}(?:건물|건축물|시설|공장|창고).{0,19}(?:활용|재생|변경|개조)",
+ "G7": "(?:reuse|repurpos|reclaim|abandoned|disused|former|decommissioned|obsolete).{0,38}\\b(?:railway|viaduct|bridge|train line|rail line|station|car parks?|motorway|highway|airport|railroad)|stillgelegt\\w* (?:bahn|gleis)|폐선|폐철도|폐역|폐교량|고가도로.{0,24}(?:활용|재생)",
+ "G8": "(?:reus(?:e[ds]?|ing)|re.use|repurpos\\w*|reclaim\\w*).{0,32}\\b(?:materials?|bricks?|fibres?|timber|components?|elements?|concrete|steel|wood)\\b|(?:material|component|brick|timber|steel|wood) re.?use|wiederverwend\\w*.{0,20}(?:material|bauteil)|bauteilwiederverwendung|(?:재료|자재|부재|벽돌|목재).{0,12}(?:재사용|재활용)",
+ "H0": "heritage|denkmal|patrimonio|유산|patrimon|kulturerbe|문화재",
+ "H1": "\\bmemorial|commemorat|추모|기념관",
+ "H2": "(?:social|collective|shared|community|cultural|historical) memor(?:y|ies)|oral histor|kollektive[nsr]? (?:erinnerung|gedächtnis)|(?:집단|공동체|공유|사회적|역사적|공통의)\\s*(?:의\\s*)?기억|구술사",
+ "H3": "(?:cultural|local|national|collective|regional|community|urban) identit|(?:kulturelle|lokale|städtische|regionale) identität|(?:지역|문화|공동체|도시|장소)(?:의|적)?\\s*정체성|장소성",
+ "H4": "historic(?:al)? (?:trace|layer|fabric|narrative)|layers of (?:history|time)|palimpsest|traces of|spuren der|baugeschichte|zeitschicht|흔적|시간의\\s*(?:층|켜)|역사적\\s*(?:맥락|층위|기억|가치)",
+ "H5": "\\barchiv(?:e|es|al)\\b|stadtarchiv|아카이브|기록관|기록보관",
+ "H6": "\\b(?:cemeter|crematori|funer(?:al|ary)|burial|mourning|mortuar)|friedhof|krematorium|bestattung|cimiter|crematorio|장례|장묘|봉안|묘지|화장장|추모공원",
+ "H7": "\\b(?:post[- ]?colonial|decoloni[zs]|coloniali[sz]m|colonial (?:past|history|legacy|rule|violence|heritage))|kolonialismus|dekolon|colonialismo|식민지|탈식민",
+ "H8": "industrial heritage|industriekultur|industriedenkmal|archeologia industriale|산업\\s*유산",
+ "E0": "educati\\w*|learning|\\bschools?\\b|schule\\b|schulen\\b|scuola|(?<!대)학교|학습|교육|istruzione|scuol[ae]\\b|didattica|bildungseinrichtung|école\\b",
+ "E1": "museum|museo|exhibition|theat(?:re|er)|ausstellung|kunsthalle|미술관|박물관|전시[실공장회]|극장|공연|ausstellungs|teatro|galleria d.arte|esposizion|공연장|공연\\s*공간|전시\\s*공간",
+ "E2": "\\blibrar(?:y|ies)\\b|bibliothek|bibliotec[ah]|도서관|열람실|médiathèque|bibliothèque",
+ "E3": "\\bartists?\\b|art studios?|artist.in.residence|künstleratelier|예술가|창작\\s*(?:실|공간|스튜디오)",
+ "E4": "cultural (?:cent(?:re|er)|space|hub|institution|facilit)|kulturzentrum|문화\\s*(?:시설|공간|센터)",
+ "E5": "\\buniversit(?:y|ies|ät|à)\\b|berufsausbildung|ausbildungs(?:zentrum|stätte)|weiterbildung|직업\\s*교육|대학교|대학원",
+ "F0": "data cent|datenzentr|데이터\\s*센터",
+ "F1": "algorith\\w*|artificial intelligence|\\bAI\\b|robotic\\w*|künstliche intelligenz|알고리즘|인공지능|로봇",
+ "F2": "\\bvirtual\\b|augmented reality|\\b(?:VR|AR|XR)\\b(?= (?:headset|experience|technology|space|environment))|metaverse|virtuell|가상\\s*(?:공간|세계|현실)|증강\\s*현실|메타버스",
+ "F3": "digital (?:fabricat|manufactur|design|model|tool)|3[dD][ -]print|computational design|parametric design|digitale (?:fertigung|produktion)|3d.druck|디지털\\s*(?:제작|설계|모델)|3d\\s*프린",
+ "F4": "digital (?:nomad|divide|gaps?|inclusion|exclusion|literacy)|remote work|telework|digitale (?:nomaden|kluft|teilhabe)|디지털\\s*(?:노마드|격차|소외)|원격\\s*근무",
+ "F5": "digital (?:media|networks?|platform|archives?|infrastructure|communication)|digitale[nr]? (?:medien|infrastruktur|netzwerk)|디지털\\s*(?:미디어|매체|네트워크|플랫폼|아카이브|인프라)",
+ "F6": "surveillance|data collection|real.time data|smart cit|überwachung|감시\\s*(?:사회|체계)|데이터\\s*수집|스마트\\s*(?:도시|시티)",
+ "N0": "\\bacoustic|soundscape|auditory|aural experience|sound installation|akustik|akustisch|klangraum|acustic|sonoro|청각|음향|소리의|사운드스케이프",
+ "N1": "\\btactile|\\bhaptic|\\bolfactory|sense of smell|olfatto|tattile|haptisch|촉각|후각|냄새|향기",
+ "N2": "spatial sequence|sequence of (?:spaces|rooms|courtyards)|choreograph|raumfolge|raumsequenz|sequenza (?:di spazi|spaziale)|시퀀스|공간의 연속",
+ "N3": "daylight|natural light|light and shadow|light and shade|lightwell|skylight|tageslicht|licht und schatten|luce naturale|luce e ombra|자연광|채광|빛과 그림자|천창",
+ "N4": "sensory|sensorial|perception of|phenomenolog|wahrnehmung|percezione|sensoriale|감각|지각적|공간\\s*경험",
+ "T0": "archetyp|archetip|archetypus|원형적|건축의 원형",
+ "T1": "prototyp|prototip|프로토타입|시제품",
+ "T2": "standardi[sz]|serial (?:housing|construction|production)|normierung|standardisier|standardizz|표준화|규격화",
+ "T3": "(?:housing|dwelling|residential|apartment|house|living) typolog|typolog\\w* of (?:housing|dwelling|homes)|wohntyp|wohnungstyp|tipologie? abitativ|주거\\s*유형|주택\\s*유형",
+ "T4": "(?:hybrid|new|alternative|different|emerging|novel|mixed|combined|reinterpret\\w*|rethink\\w*|reimagin\\w*).{0,23}typolog|typolog\\w*.{0,30}(?:hybrid|rethink|reimagin|reinterpret|transform)|neue\\w* typolog|nuova tipologia|(?:혼합|복합|새로운|재해석).{0,12}(?:건축|공간|주거)\\s*유형",
+ "T5": "(?:library|institutional|museum|school|industrial|office|factory|market|civic|educational|cultural|infrastructural|hospital|prison) typolog|typology of (?:the |an? )?(?:library|museum|school|hospital|office|factory|market|prison)",
+ "T6": "urban typolog|block typolog|courtyard typolog|tower typolog|typolog\\w* of (?:an? |the )?(?:urban block|city block|courtyard|tower)|stadttypolog|blocktypolog|도시\\s*유형|블록\\s*유형",
+ "M0": "timber|rammed earth|\\bbrick|wooden|holz|lehm|벽돌|목구조|목재|목조|흙벽|\\bwood\\b|legno|terra battuta|mattoni|stampflehm",
+ "M1": "modular|prefabric|demountable|disassembly|vorfertig|모듈|조립식|프리패브|해체|vorgefertigt|prefabbricat|smontabile|조립형",
+ "M2": "tragwerk|tragkonstruktion|skelettkonstruktion|tragend(?:e|er|en) (?:wand|struktur)|structural (?:system|frame|grid)|load[- ]bearing|struttura portante|구조체|내력벽|구조\\s*시스템|struttura in|struttura di",
+ "M3": "\\bsteel\\b|\\bconcrete\\b|\\bmasonry\\b|stahl(?:beton|konstruktion|tragwerk|skelett)|sichtbeton|mauerwerk|ziegel|철골|철근|콘크리트|조적(?:조|벽|식)|calcestruzzo|acciaio|cemento armato|muratura",
+ "M4": "\\bmateriality|\\btectonics?(?! plate)\\b|materialität|물성|재질|재료의\\s*(?:성질|특성|질감)",
+ "M5": "construction (?:method|technique)|bauweise|konstruktions(?:weise|detail|prinzip)|구법|시공\\s*(?:방식|방법|기술)",
+ "K0": "flood|sea.level|hochwasser|홍수|침수|해수면|inondazion|allagament|überschwemm|überflutung|meeresspiegel",
+ "K1": "\\bcarbon\\b|carbon[- ](?:neutral|footprint|emission|storage)|\\bco2|renewable energy|energy efficien|energieeffizi|탄소|에너지\\s*효율|재생에너지|emissioni|erneuerbare energ|energieverbrauch|에너지 자립",
+ "K2": "micro.?climat|urban climate|heat island|mikroklima|stadtklima|미기후|도시\\s*기후|열섬|폭염",
+ "K3": "thermal comfort|passive (?:cool|heat|solar|design|ventilat)|natural ventilation|bioclimat|indoor climate|raumklima|wärmeschutz|natürliche belüftung|sommerlicher hitzeschutz|단열|패시브|자연\\s*환기|열\\s*쾌적",
+ "K4": "\\bdrought|water (?:scarcity|shortage)|dürre|wasserknappheit|가뭄|물\\s*부족",
+ "K5": "climate[- ](?:change )?(?:resilien|adapt)|adapt(?:ing|ation)? to (?:a changing climate|climate change)|klima(?:anpassung|resilien)|klimaangepasst|기후\\s*(?:변화\\s*)?(?:적응|회복력)",
+ "K6": "climate (?:crisis|emergency|catastrophe|disaster)|klima(?:krise|katastrophe|notstand)|기후\\s*(?:위기|재난)",
+ "K7": "embodied (?:carbon|energy|emissions)|life.cycle (?:assessment|analysis|carbon)|graue energie|grauer energie|ökobilanz|내재\\s*(?:탄소|에너지)|전과정\\s*평가",
+ "K8": "climate change|global warming|klimawandel|cambiament\\w* climatic|기후\\s*변화|지구\\s*온난화",
+ "L0": "\\bhabitats?(?! for (?:people|humans|humanity))\\b|biodivers|lebensr(?:aum|äume)|artenvielfalt|서식|생물\\s*다양|생태\\s*통로",
+ "L1": "wetland|salt marsh|mangrove|riparian|intertidal|floodplain|feuchtgebiet|auenland|zona umida|습지|갯벌|생태\\s*하천",
+ "L2": "non[- ]?human|more.than.human|multi[- ]?species|interspecies|beyond human|nichtmensch|nicht.mensch|non umano|비인간|다종\\s*공|동물과|인간과 동물",
+ "L3": "rewild|reforestation|ecological (?:restoration|regeneration|rehabilitation|recovery)|restore.{0,22}ecosystem|renaturier|rinaturalizza|생태.{0,5}복원|재야생",
+ "L4": "phytoremediation|bioremediation|soil (?:remediation|pollution|contamination)|contaminated (?:soil|land|sites?)|altlasten|bodensanierung|bonifica|토양\\s*(?:정화|오염)|오염된\\s*토양",
+ "L5": "green (?:corridors?|networks?|infrastructure)|ecological (?:corridors?|networks?|connectivity)|wildlife corridor|grünzug|grünverbindung|corridoio ecologico|생태\\s*(?:축|네트워크|회랑)|녹지\\s*(?:연결|축|네트워크)",
+ "L6": "urban ecolog|social ecolog|socio.ecolog|political ecolog|stadtökolog|ecologia urbana|도시\\s*생태|사회\\s*생태",
+ "J0": "rainwater|water (?:management|treatment|cycle)|regenwasser|abwasser|빗물|하수|우수\\s*저류|acqua piovana|acque piovane",
+ "J1": "recycl\\w*|upcycl\\w*|\\bwaste\\b|wiederverwend\\w*|재활용|폐기물|쓰레기|riciclaggio|riciclat|rifiuti|abfall|recycling",
+ "J2": "circular (?:econom|material|construction)|material (?:cycle|loop|passport)|kreislaufwirtschaft|materialkreislauf|baustoffkreislauf|zirkulär|순환\\s*경제|자재\\s*순환|업사이클",
+ "J3": "water (?:infrastructure|systems?|supply|resources?)|wastewater|waterworks|wasserversorgung|wasserkreislauf|수자원|물\\s*순환|정수장",
+ "J4": "\\bbiomass|biogas|incinerat|müllverbrennung|소각장|바이오매스",
+ "J5": "baustoff|salvaged material|reclaimed (?:materials?|timber|brick)|건축\\s*자재|건설\\s*폐기물|해체\\s*자재",
+ "J6": "urban mining|material bank|building as (?:a )?material|material depot|bauteilbörse|bauteillager|도시\\s*광산|자재\\s*은행",
+ "B0": "agricultur|food production|\\bfarming|landwirtschaft|농업|농사|식량\\s*생산|agricol|coltivazione|allevamento|landbau|urban farming",
+ "B1": "\\bworkshops?\\b|\\bcraft(?:s|ing|smanship)?\\b|werkstatt|werkstätten|handwerk|공방|공예|laboratorio artigian|artigianat|ateliergemeinschaft",
+ "B2": "\\bmanufactur|\\bfactor(?:y|ies)\\b|industrial production|produktions(?:ort|halle|gebäude|stätte|anlage)|fabrik(?:en|gebäude|halle)?\\b|제조|공장|생산\\s*(?:시설|공간|단지|라인)",
+ "B3": "\\bco-?operatives?\\b|local econom|genossenschaft|협동조합|지역\\s*경제",
+ "B4": "(?:energy|electricity|power) (?:production|generation)|energie(?:gewinnung|produktion|erzeugung)|(?:전력|에너지|전기)\\s*(?:를\\s*)?생산|발전소",
+ "B5": "\\bcultivation|greenhouses?\\b|aquaponic|hydroponic|urban gardens?|gewächshaus|anbau von gemüse|수경\\s*재배|온실|경작|농지|농장|재배",
+ "B6": "market hall|food market|farmers.? market|street market|marketplace|markthalle|mercato coperto|전통\\s*시장|재래\\s*시장|도매\\s*시장",
+ "D0": "affordab|social housing|public housing|sozialer wohnungsbau|bezahlbar|공공임대|임대주택|주거비|edilizia sociale|alloggi sociali|sozialwohn",
+ "D1": "co[- ]?living|collective living|co[- ]?housing|gemeinschaftliches wohnen|공동생활|공유주거|코하우징|셰어하우스|wohngemeinschaft|wohnkollektiv|gemeinschaftswohn|collective housing|shared housing|communal living|housing co-?operative|공동\\s*거주|공유\\s*주택|공동체\\s*주택",
+ "D2": "\\bapartments?\\b|housing (?:estates?|blocks?|complexes|complex|towers?)\\b|residential (?:tower|block|complex|high.rise)|multi[- ]?family (?:housing|homes?)|wohn(?:hochhaus|block|blöcke|siedlung|anlage|komplex)|mehrfamilienhaus|geschosswohnungsbau|아파트|공동\\s*주택|집합\\s*주[거택]|다세대\\s*주택|연립\\s*주택|appartament|edilizia residenziale|condominio",
+ "D3": "(?:housing|dwelling|apartment|residential) (?:typolog|types?|units?|mix|models?)|types? of (?:housing|dwelling)|wohn(?:formen?|ungstyp|typolog|typen?|einheit|ungsgrundriss)|주거\\s*(?:유형|형태|모델|단위)|단위\\s*세대|세대\\s*(?:구성|유형|평면)|주호\\s*(?:유형|평면)|tipologie abitative|unità abitative",
+ "D4": "student (?:apartments?|housing|accommodation|residenc|dormitor)|\\bdormitor|housing for (?:students|young people)|student(?:en|innen|isches)?wohn|studierendenwohn|기숙사|청년\\s*(?:주거|주택)|학생\\s*주거|studentato|alloggi per studenti",
+ "D5": "(?:temporary|emergency|transitional|refugee|precarious) (?:housing|shelter|accommodation)|homeless|housing (?:crisis|shortage|insecurity)|wohnungs(?:not|mangel|los)|obdachlos|zwischennutzung als wohn|임시\\s*(?:주거|주택)|노숙|주거\\s*(?:빈곤|불안|위기)|주택\\s*(?:난|부족)",
+ "D6": "(?:intergenerational|multi.generational|senior|elderly) (?:living|homes?|housing)|housing for (?:the )?(?:elderly|older)|mehrgenerationen|seniorenwohn|노인\\s*(?:주거|주택)|고령자\\s*(?:주거|주택)|세대\\s*통합|alloggi per anziani",
+ "D8": "\\bsingle[- ]family (?:house|home|housing)|\\b(?:terraced|detached|row|courtyard) houses?|low[- ]rise housing|reihenh(?:aus|äuser)|einfamilienh(?:aus|äuser)|단독\\s*주택|저층\\s*주거|타운하우스",
+ "D9": "live[- /]work|living and working|housing and work(?:ing|spaces)|mixed[- ]use (?:housing|residential)|wohnen und arbeiten|wohn[- ]+und (?:geschäft|gewerbe|arbeit)|직주\\s*(?:근접|혼합|일체)|주상\\s*복합|복합\\s*주거",
+ "D10": "residential (?:area|district|neighbou?rhood|quarter|zone)|housing estate|wohngebiet|wohnquartier|quartiere residenziale|주거지|주거\\s*환경|주택가",
+ "D11": "(?:high|low|medium)[ -]density (?:housing|residential)|housing (?:supply|demand|density|stock)|residential density|wohnraumbedarf|wohnungsbau|wohnungsbestand|주택\\s*(?:공급|부족|수요)|주거\\s*밀도",
+ "C0": "elderly|ageing|aging population|dementia|senioren|demenz|노인|고령|치매|anziani|altersheim|고령화",
+ "C1": "mental (?:health|illness)|psychotherap|psychiatr|정신\\s*(?:건강|질환)|심리\\s*치료",
+ "C2": "\\bhospitals?\\b|\\bclinic(?:s|al)?\\b|\\bhealth[- ]?care\\b|medical (?:cent|facilit|care)|health cent|krankenhaus|klinik|gesundheitszentrum|병원|의료|진료|보건소|ospedale|sanitari|clinica",
+ "C3": "hospice|palliative|end.of.life care|approaching the end of life|nursing home|care home|pflegeheim|pflegeeinrichtung|hospiz|호스피스|요양|완화\\s*의료",
+ "C4": "\\bchild[- ]?care|day[- ]?care cent|nursery school|kindertagesstätte|kinderbetreuung|어린이집|보육|아동\\s*돌봄",
+ "C5": "\\bhealing\\b|therapeutic|rehabilitation (?:centre|center|clinic|hospital)|therapie|치유|재활(?!용|성)",
+ "C6": "collective care|community (?:health|care)|mutual care|social care|care (?:networks?|infrastructure)|복지관|사회\\s*복지|지역\\s*돌봄|공동\\s*돌봄",
+ "C7": "mental well[- ]?being|psychological well[- ]?being|psychosocial support|stress relief|burnout|정신적\\s*건강|심리적\\s*안정|번아웃",
+ "C8": "physical (?:health|well.being|activity)|active living|public health|health promotion|healthy living|körperliche gesundheit|공중\\s*보건|신체\\s*활동|건강\\s*증진",
+ "A0": "public (?:spaces?|realm|square|plaza|park|garden|life)|civic (?:space|square|plaza)|öffentliche\\w* (?:raum|platz|freiraum)|spazi[oi] pubblic|piazz[ae]\\b|espace public|공공\\s*공간|광장",
+ "A1": "shared (?:space|kitchen|garden|facilit|courtyard)|communal (?:space|area|kitchen|garden)|community (?:cent|hub|hall)|gemeinschafts(?:raum|räume|fläche|küche)|gemeinschaftlich|spazi comuni|공유\\s*공간|공용\\s*(?:시설|공간)|커뮤니티\\s*(?:공간|시설|센터)",
+ "A2": "\\binclusiv|universal design|disabilit|barrier.free|access for all|publicly accessible|public access|barrierefrei|zugänglich|zugang für alle|accessibilità|무장애|장애인|포용|접근성|시민.{0,10}개방",
+ "A3": "\\bcommons\\b|participatory|co.design\\b|community.led|self.managed|bottom.up|co.management|mitbestimmung|partizipati|bürgerbeteiligung|partecipazion|주민\\s*(?:참여|주도|자치)|공동\\s*관리|공유지|커먼즈",
+ "A4": "land (?:ownership|tenure|trust)|gentrification|eviction|real estate speculation|verdrängung|gentrifizierung|젠트리피케이션|토지\\s*소유|부동산\\s*투기|강제\\s*퇴거",
+ "A5": "\\brefugee|\\basylum seeker|\\bforced (?:migration|displacement)|\\bdisplaced (?:people|persons|communities|families|population)|geflüchtet|flüchtling|asylsuch|rifugiat|난민|실향민|강제\\s*이주",
+ "A6": "\\bqueer|\\bfeminis|\\bgender(?:ed| inequality| equity| equality| roles| violence| identity| inclusi)|\\blgbt|젠더|퀴어|성소수자|페미니즘",
+ "I0": "pedestrian|cycle (?:route|path|lane)|cycling|bicycle|walkability|footpath|walkway|fußgänger|fussgänger|fußweg|fussweg|radweg|fahrrad|pedonal|ciclabile|보행|자전거|걷기",
+ "I1": "railway|railroad|train station|rail (?:line|track|station|infrastructure)|bahn(?:hof|gleis|trasse)|ferroviar|stazione|철도|기차역|역세권|철길|철로",
+ "I2": "transport hub|public transport|transit.oriented|metro station|bus (?:station|terminal|stop)|multimodal|intermodal|öffentliche\\w* (?:verkehr|nahverkehr)|öpnv|trasporto pubblico|환승|대중교통|버스\\s*(?:터미널|정류장)|지하철",
+ "I3": "reconnect|stitch\\w*.{0,24}(?:urban|city|fabric|together)|urban barrier|physical barrier|fragmented (?:city|urban|fabric)|wiederverbind|barrierewirkung|ricucitur|단절|재연결|분절된",
+ "I4": "urban (?:fabric|morphology|grain)|master\\s*plan|städtebaul|stadtgefüge|tessuto urbano|piano urbanistico|도시\\s*(?:조직|구조)|마스터\\s*플랜",
+ "I5": "footbridge|(?:pedestrian|rail|road|new|existing) bridge|underpass|overpass|viaduct|viadukt|unterführung|brücke|passerella|육교|고가도로|보행교|교량|지하보도"
+};
+let personalDraft;
+function localEvidence(text){
+ const body=text.normalize('NFKC').replace(/[–‑]/g,'-').replace(/\s+/g,' ');
+ const found={};
+ for(const [code,expr] of Object.entries(localPatterns)){
+  const input=code==='C2'?body.replace(/hospitality/gi,' '):body;
+  const words=new Set();
+  for(const m of input.matchAll(new RegExp(expr,'gi'))){
+   if(code==='F1'&&/^ai$/i.test(m[0])&&m[0]!=='AI')continue;
+   words.add(m[0]);if(words.size===5)break
+  }
+  if(words.size)found[code]=[...words]
+ }
+ return found
+}
+function designPoint(draft){
+ const codes=K.filter(k=>draft.chosen.has(k)).join('');
+ const subtags=Object.fromEntries([...draft.chosen].filter(t=>D.branches[t]).map(t=>[t,draft.words[t]||[]]));
+ let x=0,y=0;
+ for(const k of codes){
+  const a=K.indexOf(k)*twopi/K.length;
+  x+=Math.sin(a)/codes.length;y-=Math.cos(a)/codes.length
+ }
+ const norm=Math.hypot(x,y)**.35+1e-10;
+ return {localDesign:true,title:draft.title.trim()||'내 설계',author:'개인 아틀라스',codes,subtags,mx:x/norm,my:y/norm}
+}
+function personalPage(){
+ if(!personalDraft){
+  let saved;
+  try{saved=JSON.parse(localStorage.getItem(localKey))}catch{}
+  const ok=typeof saved?.text==='string'&&typeof saved.title==='string'&&Array.isArray(saved.tags);
+  personalDraft={title:ok?saved.title.slice(0,90):'',text:ok?saved.text.slice(0,5000):'',saved:ok,lens:'all'};
+  if(ok){
+   personalDraft.words=localEvidence(personalDraft.text);
+   personalDraft.chosen=new Set(saved.tags.filter(t=>typeof t==='string'&&(K.includes(t)||Object.hasOwn(D.branches,t))))
+  }
+ }
+ const draft=personalDraft;
+ html('other','<div class="personal"><h1>개인 아틀라스</h1><div class="designGrid"><section class="designForm">'+
+ '<p>설계 설명에서 담론을 찾고, 같은 관심사를 가진 작품과 지도 위에서 연결해 보세요.</p>'+
+ '<label for="designTitle">작품명 <small>선택</small></label><input id="designTitle" maxlength="90" autocomplete="off" spellcheck="false" placeholder="내 설계">'+
+ '<label for="designText">설계 설명</label><textarea id="designText" maxlength="5000" rows="8" spellcheck="false" autocomplete="off" placeholder="어떤 장소에서 무엇을 바꾸고 싶은가요? 건물의 용도, 재료, 동선과 주변의 관계를 구체적으로 적어 보세요."></textarea>'+
+ '<div class="designButtons"><button class="primary" id="analyzeDesign">담론 찾기</button><button id="saveDesign">이 기기에 저장</button><button id="clearDesign">지우기</button></div>'+
+ '<p role="status" id="designNotice"></p><small>입력한 글은 서버로 보내지 않습니다. 저장하면 이 브라우저에 설계 한 편이 남습니다. 다시 저장하면 이전 설계를 덮어씁니다. 공용 기기에서는 사용 후 지워 주세요.</small>'+
+ '</section><section id="designResult" aria-label="설계 분석 결과"></section></div></div>');
+ const title=id('designTitle'),body=id('designText'),notice=id('designNotice');
+ title.value=draft.title;body.value=draft.text;
+ if(draft.saved)notice.textContent='이 브라우저에 저장된 설계가 있습니다.';
+ title.oninput=()=>{draft.title=title.value;notice.textContent=''};
+ body.oninput=()=>{draft.text=body.value;draft.words=null;notice.textContent='';render()};
+ function render(){
+  const ready=!!draft.words;
+  id('saveDesign').disabled=!ready;
+  if(!ready){
+   html('designResult','<h2>담론 지도에 내 설계를 놓는 법</h2><p>공개 작품에 적용한 15개 대범주와 '+Object.keys(D.branches).length+'개 세부 항목의 어휘를 찾습니다. 글에 없는 의도나 부정 표현은 직접 확인해 주세요.</p><p>대범주가 지도 위의 위치를 정합니다. 건축적 근접성은 세부 항목을 비교하며, 드물게 등장하는 공통 항목일수록 비중이 커집니다.</p><p>개인 설계는 공개 지도와 통계에 포함되지 않습니다.</p>');return
+  }
+  html('designResult','<h2>내 설계의 담론</h2><p>대범주로 지도 위치를 정하고, 선택한 비교 기준으로 가까운 작품을 찾습니다. 잘못 잡힌 항목은 눌러서 빼세요.</p><div id="designActions"></div><div id="chosenTags"></div>'+
+   '<details class="designEdit"><summary>전체 분류에서 수정</summary>'+join(K,k=>'<details><summary>'+sw(k)+esc(T[k][0])+'</summary>'+join([k,...branchCodes(k)],t=>'<label><input type="checkbox" value="'+t+'" '+(draft.chosen.has(t)?'checked':'')+'>'+esc(peerName(t))+(t===k?' · 대범주':'')+'</label>')+'</details>')+'</details><div id="designMatches"></div>');
+  $('.designEdit').onchange=e=>{const {checked,value}=e.target;checked?draft.chosen.add(value):draft.chosen.delete(value);notice.textContent='';refresh()};
+  refresh()
+ }
+ function refresh(){
+  html('chosenTags',join([...draft.chosen],t=>'<button data-remove-tag="'+t+'" title="선택 해제">'+sw(t[0])+esc(peerName(t))+'<span>×</span><small>'+(t.length===1?'대범주':'세부')+' · '+esc(draft.words[t]?.join(' · ')||'직접 선택')+'</small></button>')||'<p>선택된 담론이 없습니다. 아래에서 설계에 맞는 분류를 직접 골라 주세요.</p>');
+  for(const b of id('chosenTags').children)if(b.dataset.removeTag)b.onclick=()=>$('.designEdit input[value="'+b.dataset.removeTag+'"]').click();
+  const point=designPoint(draft),axes=peerAxes.filter(([k])=>peerProfile(point,k).length);
+  if(!peerIndex)peerIndex=createPeerIndex();
+  if(!axes.length){html('designActions','');html('designMatches','');return}
+  const lens=axes.some(([k])=>k===draft.lens)?draft.lens:axes[0][0];
+  const {top,results}=scorePeers(point,lens);
+  html('designActions','<div class="designButtons"><label for="designLens">비교 기준</label><select id="designLens" aria-label="건축적 근접성 기준">'+join(axes,([k,l])=>choose(k,l,lens))+'</select>'+(point.codes?'<button class="primary" id="designMap">지도에서 보기</button>':'<small>지도에 표시하려면 대범주를 선택하세요.</small>')+'</div>');
+  html('designMatches','<h2>건축적 근접성</h2><p>공통 항목이 있는 '+fmt(results.length)+'편 중 '+top.length+'편 · '+(lens==='base'?'대범주':'세부 항목')+' 기준</p>'+peerRows(top));
+  id('designLens').onchange=e=>{draft.lens=e.target.value;refresh()};
+  if(id('designMap'))id('designMap').onclick=()=>showConstellation(designPoint(draft),lens)
+ }
+ id('analyzeDesign').onclick=()=>{
+  if(!draft.text.trim()){notice.textContent='설계 설명을 입력해 주세요.';body.focus();return}
+  draft.words=localEvidence(draft.text);draft.chosen=new Set(Object.keys(draft.words));draft.lens='all';
+  notice.textContent='대범주 '+designPoint(draft).codes.length+'개 · 세부 항목 '+peerTags(designPoint(draft)).length+'개 검출';
+  render();
+  if(innerWidth<=800)id('designResult').scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
+ };
+ id('saveDesign').onclick=()=>{
+  try{
+   localStorage.setItem(localKey,JSON.stringify({title:draft.title,text:draft.text,tags:[...draft.chosen]}));
+   draft.saved=true;notice.textContent='이 브라우저에 설계와 선택한 분류를 저장했습니다.'
+  }catch{notice.textContent='브라우저 저장 공간을 사용할 수 없습니다.'}
+ };
+ id('clearDesign').onclick=()=>{
+  if(!confirm('입력한 내용과 이 브라우저에 저장된 설계를 지울까요?'))return;
+  try{localStorage.removeItem(localKey)}catch{if(draft.saved){notice.textContent='저장된 설계를 삭제할 수 없습니다.';return}}
+  personalDraft=undefined;personalPage();id('designTitle').focus()
+ };
+ render()
+}
+
+
+init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(v==='personal')go('personal');else if(v==='cinema')startCinema();else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
  const code=new URLSearchParams(location.search).get('id'),r=by[code]||D.rows.find(d=>d.id===code&&d.main);if(r)details(r)
 }else if(v=='branches'){const k=new URLSearchParams(location.search).get('topic');mapBranch(K.includes(k)?k:'G',true)}else if(['source','degree','probes'].includes(v)){sub=v;go('trend')}else if(v==='list'){listQuery=new URLSearchParams(location.search).get('q')||'';go(v)}else if(['xy','split','net'].includes(v))setMode(v)}).catch(e=>{id('loading').hidden=false;html('loading','데이터를 읽지 못했습니다. <a href="guide.html">지도 소개 보기</a>');console.error(e)})
 
