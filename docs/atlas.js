@@ -532,7 +532,7 @@ function createRays(capture=false){
   gl_Position=vec4(((origin+uv*side)/size*2.-1.)*vec2(1,-1),0,1);
  }`);
  stage(g.FRAGMENT_SHADER,`precision highp float;
- in vec2 uv;uniform sampler2D light;uniform float grid;out vec4 color;
+ in vec2 uv;uniform sampler2D light;uniform float grid,wind;out vec4 color;
  vec3 smoothLight(vec2 st){
   vec2 p=st*grid-.5,f=fract(p),h=1.-f;
   vec2 a=h*h*h/6.,b=(4.-6.*f*f+3.*f*f*f)/6.,d=f*f*f/6.,c=1.-a-b-d;
@@ -544,11 +544,16 @@ function createRays(capture=false){
  float fold(float phase){return sin(phase)*(1.-smoothstep(.9,3.1,fwidth(phase)));}
  void main(){
   float x=uv.x,y=uv.y;
+  // Advect only the curtain texture. Leave density samples and contours fixed at uv.
+  float a=sin(7.2*y+4.3*x-.46*wind),b=sin(11.*x-4.9*y+.33*wind);
+  float sway=.0078*a+.0036*b+.0017*sin(17.*y+12.*x-.63*wind);
   float u=x+.026*sin(6.*y+5.*x)+.008*sin(13.*y+14.*x)+.105*y;
   float v=u+.0025*sin(29.*x-8.*y)+.0013*cos(73.*u+9.*y);
-  float broad=.80+.145*sin(u*49.+y*5.)+.10*sin(u*115.+1.5*y)+.068*fold(v*227.);
-  float fine=.78+.119*fold(v*301.+.72*sin(151.*u))+.092*fold(v*832.+y*1.4)+.071*fold(u*1563.-y*6.)+.052*fold(v*2833.+1.4*sin(y*9.))+.033*fold(v*5210.+8.*y)+.021*fold(u*10071.-5.*y);
-  vec3 lit=smoothLight(uv)*min(1.12,1.22*broad*fine);
+  // Short wavelengths move less, so fine threads never sparkle or strobe.
+  float broad=.80+.145*sin((u+sway)*49.+y*5.)+.10*sin((u+.84*sway)*115.+1.5*y)+.068*fold((v+.76*sway)*227.);
+  float fine=.78+.119*fold((v+.67*sway)*301.+.72*sin(151.*u))+.092*fold(v*832.+y*1.4+245.*sway)+.071*fold(u*1563.-y*6.+180.*sway)+.052*fold(v*2833.+1.4*sin(y*9.)+90.*sway)+.033*fold(v*5210.+8.*y)+.021*fold(u*10071.-5.*y);
+  float silk=1.+.057*sin(19.*u+7.*y-.51*wind+.75*b);
+  vec3 lit=smoothLight(uv)*min(1.12,1.22*broad*fine*silk);
   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
   color=vec4(lit+grain/255.,1.);
  }`);
@@ -558,48 +563,81 @@ function createRays(capture=false){
  g.bindTexture(g.TEXTURE_2D,tex);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  for(let key of [g.TEXTURE_MIN_FILTER,g.TEXTURE_MAG_FILTER])g.texParameteri(g.TEXTURE_2D,key,g.LINEAR);
  for(let key of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,key,g.CLAMP_TO_EDGE);
- g.uniform1f(loc('grid'),veil.width);const origin=loc('origin'),sideLoc=loc('side'),sizeLoc=loc('size');
- // Reuse the atlas shader to cache the cinematic colour plates at display resolution.
- if(capture)return (source,n)=>{
+ g.uniform1f(loc('grid'),veil.width);const origin=loc('origin'),sideLoc=loc('side'),sizeLoc=loc('size'),windLoc=loc('wind');
+ // Cinema uses its own timeline, including when paused or scrubbing.
+ let plateSource;
+ if(capture)return (source,n,time)=>{
   if(g.isContextLost())return source;
   if(canvas.width!==n){canvas.width=canvas.height=n;g.viewport(0,0,n,n)}
-  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,source);
-  g.uniform2f(origin,0,0);g.uniform1f(sideLoc,n);g.uniform2f(sizeLoc,n,n);
+  if(plateSource!==source){
+   g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,source);plateSource=source
+  }
+  g.uniform1f(windLoc,time);g.uniform2f(origin,0,0);g.uniform1f(sideLoc,n);g.uniform2f(sizeLoc,n,n);
   g.drawArrays(g.TRIANGLE_STRIP,0,4);
-  const copy=document.createElement('canvas');copy.width=copy.height=n;
-  copy.getContext('2d').drawImage(canvas,0,0);return copy
+  return canvas
  };
- canvas.id='aurora';canvas.setAttribute('aria-hidden','true');field.insertBefore(canvas,cv);
  canvas.addEventListener('webglcontextlost',()=>{canvas.remove();rays=null;requestPaint()});
  let last=[],version=-1;
- return {canvas,show(x,y,side,opacity){
-  canvas.hidden=false;canvas.style.opacity=opacity;
-  if(last[0]===x&&last[1]===y&&last[2]===side&&last[3]===cv.width&&last[4]===cv.height&&version===lightVersion)return;
+ return {canvas,show(x,y,side,time){
+  if(last[0]===x&&last[1]===y&&last[2]===side&&last[3]===cv.width&&last[4]===cv.height&&version===lightVersion&&last[5]===time)return;
   if(canvas.width!==cv.width||canvas.height!==cv.height){
    canvas.width=cv.width;canvas.height=cv.height;g.viewport(0,0,canvas.width,canvas.height)
   }
   if(version!==lightVersion){g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,veil);version=lightVersion}
-  g.uniform2f(origin,x*dpr,y*dpr);g.uniform1f(sideLoc,side*dpr);g.uniform2f(sizeLoc,canvas.width,canvas.height);
+  g.uniform1f(windLoc,time);g.uniform2f(origin,x*dpr,y*dpr);g.uniform1f(sideLoc,side*dpr);g.uniform2f(sizeLoc,canvas.width,canvas.height);
   g.clear(g.COLOR_BUFFER_BIT);g.drawArrays(g.TRIANGLE_STRIP,0,4);
-  last=[x,y,side,cv.width,cv.height]
+  last=[x,y,side,cv.width,cv.height,time]
  }}
 }
 // Canvas fallback shades a viewport-sized layer with continuous colour stops, never a stretched grain tile.
-let backup;
-function shadeRays(x,y,side,opacity){
- if(!gpuTried){gpuTried=true;try{rays=createRays()}catch(e){console.warn(e)}}
- if(rays){rays.show(x,y,side,opacity);return}
- if(!backup)backup=document.createElement('canvas').getContext('2d');
- let c=backup;
- if(c.canvas.width!=cv.width||c.canvas.height!=cv.height){c.canvas.width=cv.width;c.canvas.height=cv.height}
- c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.imageSmoothingQuality='high';c.drawImage(veil,x,y,side,side);
- const grad=c.createLinearGradient(x,y,x+side*.99,y+side*.1);
- for(let j=0;j<=700;j++){
-  let u=j/700,v=.72+.12*Math.sin(51*u)+.08*Math.sin(116*u)+.08*Math.sin(303*u)+.07*Math.sin(836*u)+.055*Math.sin(1543*u);
-  grad.addColorStop(u,'rgba(0,0,0,'+v+')')
+function canvasRays(){
+ const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
+ return {canvas,show(x,y,side,time){
+  if(canvas.width!==cv.width||canvas.height!==cv.height){canvas.width=cv.width;canvas.height=cv.height}
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.imageSmoothingQuality='high';c.drawImage(veil,x,y,side,side);
+  const tilt=.10+.012*Math.sin(time*.39);
+  const grad=c.createLinearGradient(x,y,x+side*.99,y+side*tilt);
+  for(let j=0;j<=700;j++){
+   const u=j/700,s=.008*Math.sin(7*u-time*.46)+.0036*Math.sin(11*u+time*.33);
+   const v=.72+.12*Math.sin(51*(u+s))+.08*Math.sin(116*u+95*s)+.08*Math.sin(303*u+200*s)+.07*Math.sin(836*u+245*s)+.055*Math.sin(1543*u+180*s);
+   grad.addColorStop(u,'rgba(0,0,0,'+clamp3(v)+')')
+  }
+  c.globalCompositeOperation='destination-in';c.fillStyle=grad;c.fillRect(0,0,W,H);c.globalCompositeOperation='source-over'
+ }}
+}
+// Redraw only the light layer between map events. Keep one continuous phase across years.
+let breezeFrame=0,breezeTime=0,breezeLast=0,breezeBox;
+function breezeVisible(){
+ return !reduce&&!document.hidden&&tab==='map'&&mode==='land'&&regions&&!film&&rays&&!rays.canvas.hidden&&display>0
+}
+function resumeBreeze(){
+ if(!breezeFrame&&breezeVisible()){
+  breezeLast=performance.now();
+  breezeFrame=requestAnimationFrame(moveBreeze)
  }
- c.globalCompositeOperation='destination-in';c.fillStyle=grad;c.fillRect(0,0,W,H);c.globalCompositeOperation='source-over';
- ctx.save();ctx.globalAlpha=opacity;ctx.globalCompositeOperation='lighter';ctx.drawImage(c.canvas,0,0,W,H);ctx.restore()
+}
+function moveBreeze(now){
+ breezeFrame=0;
+ if(!breezeVisible())return;
+ const dt=now-breezeLast;
+ if(dt>=(rays.cpu?49:32)){
+  breezeTime+=Math.min(dt,100)*.001;
+  breezeLast=now;
+  rays.show(...breezeBox,breezeTime)
+ }
+ breezeFrame=requestAnimationFrame(moveBreeze)
+}
+document.addEventListener('visibilitychange',resumeBreeze);
+function shadeRays(x,y,side,opacity){
+ if(!rays){
+  if(!gpuTried){gpuTried=true;try{rays=createRays()}catch(e){console.warn(e)}}
+  if(!rays)rays={...canvasRays(),cpu:true};
+  rays.canvas.id='aurora';rays.canvas.setAttribute('aria-hidden','true');field.insertBefore(rays.canvas,cv)
+ }
+ rays.canvas.hidden=false;rays.canvas.style.opacity=opacity;
+ breezeBox=[x,y,side];
+ rays.show(x,y,side,breezeTime);
+ resumeBreeze()
 }
 // Reveal the 15 density fields clockwise after the last entering star.
 let dawn=0;
@@ -1496,10 +1534,15 @@ const stillTimes=[6,14,25,30.8,50,61];
 function filmPlate(areas){
  const light=document.createElement('canvas');light.width=light.height=veil.width;
  buildGlow('',areas,light.getContext('2d'));
- try{
-  if(filmShader===undefined)filmShader=createRays(true);
-  return filmShader?filmShader(light,Math.min(1700,Math.max(820,Math.round(innerHeight*devicePixelRatio)))):light
- }catch{filmShader=null;return light}
+ return light
+}
+function filmCurtain(source,t){
+ if(filmShader===undefined){
+  try{filmShader=createRays(true)}catch{filmShader=null}
+ }
+ if(!filmShader)return source;
+ const n=Math.min(1400,Math.max(720,Math.round(innerHeight*devicePixelRatio)));
+ return filmShader(source,n,reduce?0:t)
 }
 function filmArea(s,j,k){
  const cacheKey=j+k;
@@ -1655,7 +1698,7 @@ function filmDraw(){
  function glow(plate,weight,base){
   if(weight<.002)return;
   g.save();g.globalCompositeOperation='lighter';g.globalAlpha=weight*(base?.86:.78);
-  g.imageSmoothingQuality='high';g.drawImage(plate.light,sx0,sy0,fieldSize,fieldSize);
+  g.imageSmoothingQuality='high';g.drawImage(filmCurtain(plate.light,t),sx0,sy0,fieldSize,fieldSize);
   g.translate(sx0,sy0);g.scale(unit/fieldR,unit/fieldR);g.lineWidth=fieldR/unit*.85;
   g.globalAlpha=weight*(base?.22:.4);
   if(base)for(const z of s.areas){g.strokeStyle=z.color;g.stroke(z.path)}
