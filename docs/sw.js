@@ -1,4 +1,4 @@
-const cacheName='diploma-atlas-b8dcf55a9525bb', files=["app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin"];
+const cacheName='diploma-atlas-be8f11285e62ce', files=["app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin"];
 const base=self.registration.scope;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cacheName);

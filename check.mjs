@@ -87,6 +87,30 @@ for(const r of stageRecords){
  assert(baseline[r.uid][1].every(t=>dataset.branches[t]));
  assert(Object.values(r.subtags).every(terms=>Array.isArray(terms)&&terms.length));
 }
+// Check both classifiers against exactly the same blinded labels.
+function validationCounts(sub,prior){
+ let n=0,m=0,hits=0,exact=0;
+ for(const r of tested){
+  const v=review[r.uid], a=new Set(prior?baseline[r.uid][+sub]:sub?Object.keys(r.subtags):r.codes);
+  const b=new Set(sub?v.sub:v.main), shared=[...a].filter(t=>b.has(t)).length;
+  n+=a.size; m+=b.size; hits+=shared;
+  if(shared===a.size&&shared===b.size)exact++;
+ }
+ return [n,m,hits,exact]
+}
+assert.deepEqual(validationCounts(false,true),[678,970,568,11]);
+assert.deepEqual(validationCounts(false,false),[772,970,655,11]);
+assert.deepEqual(validationCounts(true,true).slice(0,3),[914,1884,715]);
+assert.deepEqual(validationCounts(true,false).slice(0,3),[1109,1884,842]);
+for(const r of corpus){
+ for(const [k,terms] of [...Object.entries(r.evidence),...Object.entries(r.subtags)]){
+  const fresh=!baseline[r.uid][+(k.length>1)].includes(k);
+  if(!fresh)continue;
+  const interval=/^의미 추론 · 본문 (\d+)–(\d+)%$/.exec(terms[0]);
+  if(interval)assert(+interval[1]<+interval[2]&&+interval[2]<=100);
+  else assert(terms[0]==='세부 담론에서 반영'&&k.length===1&&Object.keys(r.subtags).some(t=>t.startsWith(k)));
+ }
+}
 const pack=readFileSync('docs/previews.bin');
 assert.equal(pack.toString('ascii',0,4),'DAT1');
 const expected=new Set(dataset.rows.filter(r=>r.cover).map(r=>parseInt(r.uid,16)));
