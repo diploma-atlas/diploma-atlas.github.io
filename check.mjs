@@ -4,17 +4,67 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
-const allowed=readFileSync('.gitignore','utf8').split('\n').filter(s=>s.startsWith('!/docs/')&&s.length>7).map(s=>s.slice(7)).sort();
-assert.deepEqual(readdirSync('docs').sort(),allowed);
+// Keep the introduction independent of the full preview download, even in data saver mode.
+const introIds=['1672e275','8948191c','38f156b5','a4646a28','c5e49127','7ae94bbc'];
+const pack=readFileSync('docs/previews.bin');
+const gallery=new Map(introIds.map(id=>[id,null]));
+const n=pack.readUInt32LE(4);
+let pos=8+n*8;
+for(let i=0;i<n;i++){
+ const id=pack.readUInt32LE(8+i*8).toString(16).padStart(8,'0'),len=pack.readUInt32LE(12+i*8);
+ if(gallery.has(id))gallery.set(id,'data:image/webp;base64,'+pack.toString('base64',pos,pos+len));
+ pos+=len;
+}
+assert([...gallery.values()].every(Boolean),'Missing introduction preview');
+const thumbnails='const TourImages='+JSON.stringify([...gallery])+';\n';
+if(process.argv.includes('--update'))writeFileSync('docs/tour-images.js',thumbnails);
+else assert(readFileSync('docs/tour-images.js','utf8')===thumbnails,'Run node check.mjs --update');
+const allowed=readFileSync('.gitignore','utf8').split('\n').filter(s=>s.startsWith('!/docs/')&&s.length>7&&!s.slice(7).includes('/')).map(s=>s.slice(7)).sort();
+assert.deepEqual(readdirSync('docs').sort(),[...allowed,'boards'].sort());
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
- if(!/\.(ttf|woff2|png|bin)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
+ if(!/\.(ttf|woff2|png|bin|mp3)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
  if(f!=='sw.js')hash.update(f).update(raw);
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
+const boards=JSON.parse(read('boards.js').trim().match(/^const Boards=(.*);$/)[1]);
+const drawings=new Set(),lookup=new Map(dataset.rows.map(r=>[r.uid,r]));
+for(const [uid,data] of Object.entries(boards)){
+ const r=lookup.get(uid);
+ assert(['GSD','KIA'].includes(r?.source)&&/^[a-f0-9]{8}$/.test(uid));
+ if(data.pending)assert(!r.words&&!r.codes);
+ if(data.added)assert(r.main&&(r.source==='GSD'?data.pending&&r.grade==='C':data.note&&data.core&&!data.pending&&['S','A'].includes(r.grade)));
+ for(const [url,label] of data.links||[])assert(label&&new URL(url).protocol==='https:');
+ for(const [i,[src,title,url]] of (data.plates||[]).entries()){
+  assert.equal(src,'boards/'+uid+'-'+(i+1)+'.webp');
+  assert(title&&new URL(url).protocol==='https:');
+  drawings.add(src);
+  const raw=readFileSync('docs/'+src);
+  assert.equal(raw.toString('ascii',0,4),'RIFF');
+  assert.equal(raw.toString('ascii',8,12),'WEBP');
+  assert.equal(raw.readUInt32LE(4)+8,raw.length);
+  hash.update(src).update(raw);
+ }
+}
+const waiting=dataset.rows.filter(r=>boards[r.uid]?.added);
+assert.equal(new Set(waiting.map(r=>r.id)).size,waiting.length);
+assert(waiting.every(r=>dataset.rows.filter(t=>t.id===r.id).length===1));
+assert(!read('atlas.js').includes('멘드리시오 제외'));
+const kia=dataset.rows.filter(r=>r.source==='KIA');
+assert.equal(kia.length,58);
+assert.equal(new Set(kia.map(r=>new URL(r.url).searchParams.get('idx'))).size,58);
+assert.equal(kia.filter(r=>boards[r.uid].basis==='editor').length,36);
+assert.equal(kia.filter(r=>r.main).length,55);
+assert.equal(kia.reduce((n,r)=>n+boards[r.uid].plates.length,0),78);
+assert(kia.every(r=>r.codes&&r.cover===boards[r.uid].plates[0][0]&&!boards[r.uid].pending));
+const panelRead=r=>r.source==='KIA'&&r.main&&!!boards[r.uid].note;
+assert.equal(kia.filter(panelRead).length,55);
+assert(!read('atlas.js').includes('data-inspire'));
+assert.deepEqual(readdirSync('docs/boards').map(f=>'boards/'+f).sort(),[...drawings].sort());
+for(const r of dataset.rows)if(r.cover?.startsWith('boards/'))assert(drawings.has(r.cover)&&r.cover.startsWith('boards/'+r.uid+'-'));
 const keys=new Set('source year title author school degree studio award url id uid main level kind words codes evidence x y pc subtags cover umap grade tier awardUrl archiveUrl'.split(' '));
 assert.deepEqual(Object.keys(dataset).sort(),'themes sources pca checks hold audit branches branchStats rows'.split(' ').sort());
 const ids=new Set();
@@ -66,7 +116,7 @@ const dev=new Set(dataset.audit.development.map(k=>dataset.rows.find(r=>r.uid===
 assert(tested.every(r=>!dev.has(r.id)&&r.main));
 for(const r of dataset.rows){
  if(!r.words){assert(!r.codes&&!r.pc&&!r.umap); continue}
- assert(dataset.audit.previous[r.uid]);
+ assert(panelRead(r)?!dataset.audit.previous[r.uid]:dataset.audit.previous[r.uid]);
  assert(Object.keys(r.subtags).every(t=>r.codes.includes(t[0])&&dataset.branches[t]));
  assert([...r.codes].every(t=>r.evidence[t]?.length));
 }
@@ -78,13 +128,13 @@ for(const r of tested){
  assert(v.sub.every(t=>Object.hasOwn(dataset.branches,t)&&v.main.includes(t[0])));
 }
 const baseline=dataset.audit.previous;
-assert.equal(Object.keys(baseline).length,stageRecords.filter(r=>r.words).length);
+assert.equal(Object.keys(baseline).length,stageRecords.filter(r=>r.words&&!panelRead(r)).length);
 assert.equal(new Set(tested.map(r=>r.uid)).size,180);
 for(const r of stageRecords){
  const hint=dataset.audit.titleHints[r.uid];
  if(hint)assert(!r.words&&hint.every(k=>dataset.themes[k]));
  if(!r.words)continue;
- assert(baseline[r.uid][1].every(t=>dataset.branches[t]));
+ if(!panelRead(r))assert(baseline[r.uid][1].every(t=>dataset.branches[t]));
  assert(Object.values(r.subtags).every(terms=>Array.isArray(terms)&&terms.length));
 }
 // Check both classifiers against exactly the same blinded labels.
@@ -98,12 +148,13 @@ function validationCounts(sub,prior){
  }
  return [n,m,hits,exact]
 }
-assert.deepEqual(validationCounts(false,true),[678,970,568,11]);
-assert.deepEqual(validationCounts(false,false),[772,970,655,11]);
-assert.deepEqual(validationCounts(true,true).slice(0,3),[914,1884,715]);
-assert.deepEqual(validationCounts(true,false).slice(0,3),[1109,1884,842]);
+assert.deepEqual(validationCounts(false,true),[845,862,666,20]);
+assert.deepEqual(validationCounts(false,false),[890,862,699,18]);
+assert.deepEqual(validationCounts(true,true),[1286,1330,766,1]);
+assert.deepEqual(validationCounts(true,false),[1094,1330,721,2]);
 for(const r of corpus){
  for(const [k,terms] of [...Object.entries(r.evidence),...Object.entries(r.subtags)]){
+  if(panelRead(r)){assert(terms.length&&boards[r.uid].note.length>15&&r.codes.includes(boards[r.uid].core));continue}
   const fresh=!baseline[r.uid][+(k.length>1)].includes(k);
   if(!fresh)continue;
   const interval=/^의미 추론 · 본문 (\d+)–(\d+)%$/.exec(terms[0]);
@@ -111,11 +162,43 @@ for(const r of corpus){
   else assert(terms[0]==='세부 담론에서 반영'&&k.length===1&&Object.keys(r.subtags).some(t=>t.startsWith(k)));
  }
 }
-const pack=readFileSync('docs/previews.bin');
+const {roles,roleCheck}=dataset.audit;
+assert.equal(Object.keys(roles).length,stageRecords.filter(r=>r.words&&!panelRead(r)).length);
+for(const r of dataset.rows){
+ if(!r.words||panelRead(r)){assert(!roles[r.uid]); continue}
+ const role=roles[r.uid];
+ assert.deepEqual(Object.keys(role).sort(),[...r.codes,...Object.keys(r.subtags)].sort());
+ for(const [k,pair] of Object.entries(role)){
+  assert(pair.length===2&&pair.every(v=>Number.isInteger(v)&&v>=0&&v<=100));
+  assert(role[k[0]][0]>=pair[0]);
+ }
+}
+const fresh=main.filter(r=>roleCheck.labels[r.uid]);
+assert.equal(fresh.length,180);
+assert.equal(new Set(fresh.map(r=>r.source)).size,roleCheck.sources);
+assert(fresh.every(r=>r.words&&review[r.uid]&&!dev.has(r.id)&&!dataset.hold[r.uid]));
+for(const [i,[,result]] of roleCheck.results.entries()){
+ let n=0,m=0,hits=0;
+ for(const r of fresh){
+  const l=roleCheck.labels[r.uid],refs=l[['c','s','ct','st'][i]];
+  m+=refs.length;
+  for(const [k,[imp]] of Object.entries(roles[r.uid])){
+   if((k.length>1)!==(i>=2)||(imp>=55)!==(i%2===0))continue;
+   n++;if(refs.includes(k))hits++;
+  }
+ }
+ assert.deepEqual(result.slice(0,3),[n,m,hits])
+}
+const {logic,checks23,counts23}=dataset.audit;
+assert.equal(Object.keys(logic).length,643);
+assert.equal(Object.keys(checks23).length,143);
+assert.equal(Object.values(checks23).filter(v=>v[0]).length,103);
+for(const [uid,[axes,why]] of Object.entries(logic))assert(roles[uid]&&why&&!review[uid]&&axes.length===7&&axes.every(k=>k==='-'||dataset.themes[k]||dataset.branches[k]));
+for(const [uid,val] of Object.entries(checks23))assert(roles[uid]&&!review[uid]&&val[4]);
+assert.deepEqual(counts23,[corpus.filter(r=>r.codes).length,corpus.filter(r=>r.umap).length,new Set(corpus.filter(r=>r.umap).map(r=>Object.keys(r.subtags).sort().join(','))).size]);
 assert.equal(pack.toString('ascii',0,4),'DAT1');
 const expected=new Set(dataset.rows.filter(r=>r.cover).map(r=>parseInt(r.uid,16)));
-const n=pack.readUInt32LE(4);
-let pos=8+n*8;
+pos=8+n*8;
 for(let i=0;i<n;i++){
  const uid=pack.readUInt32LE(8+i*8),len=pack.readUInt32LE(12+i*8);
  assert(expected.delete(uid),'Unexpected or repeated thumbnail UID');
@@ -129,6 +212,10 @@ assert.equal(expected.size,0,'Missing thumbnails');
 const m=JSON.parse(read('manifest.webmanifest'));
 assert(m.start_url==='./'&&m.scope==='./');
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
+for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read('atlas.js').includes(score)&&readFileSync('docs/'+score).length>100000);
+for (const file of ['tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
+execFileSync(process.execPath,['check-discovery.mjs']);
+execFileSync(process.execPath,['check-axes.mjs']);
 const next=sw.replace(/diploma-atlas-[a-f0-9]{14}/,'diploma-atlas-'+ver);
 assert(next.includes('diploma-atlas-'+ver));
 if(process.argv.includes('--update'))writeFileSync('docs/sw.js',next);

@@ -27,5 +27,21 @@
 !/docs/.nojekyll
 
 !/docs/previews.bin
+!/docs/tour-images.js
 
 !/build_embedding.py
+!/docs/discover.css
+!/docs/discover.js
+!/check-discovery.mjs
+
+!/docs/axes.css
+!/docs/axes.js
+!/docs/axes-data.js
+!/check-axes.mjs
+
+!/docs/boards.js
+!/docs/boards/
+!/docs/boards/*.webp
+!/docs/orbit.mp3
+!/docs/parallax.mp3
+!/build_score.py

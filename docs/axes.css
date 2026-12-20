@@ -1,0 +1,108 @@
+.axHead,.axActions,.axPairs,.axMode,.axContext,.axFoot{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.axHead{justify-content:space-between;margin:24px 0 12px}
+#dc .axHead h3{margin:0;font-size:clamp(23px,2.4vw,38px)}
+.axTiles,.axCols,.axControls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:24px 0}
+.axTiles article{position:relative;min-width:0}
+.axTiles article>button:first-child{display:block;width:100%;padding:0}
+.axTiles b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-right:32px;line-height:1.3;font-weight:530}
+.axTiles .dcPhoto{width:100%;height:auto;aspect-ratio:1.58;margin-bottom:13px;background:#10131a;transition:box-shadow .25s}
+.axTiles .dcPhoto img{object-fit:contain}
+#dc .axTiles .dcPin{position:absolute;bottom:0;right:0}
+#dc .axSheet .dcTitle{font-size:13px;color:#b6bfce;text-decoration:underline;text-underline-offset:4px}
+#dc .ax button[aria-pressed=true],#dc .ax button:hover{color:var(--warm)}
+.axSheet button[aria-pressed=true] .dcPhoto{box-shadow:0 0 0 2px var(--warm)}
+.axSheet button[aria-pressed=true] b:before{content:'✓ ';color:var(--warm)}
+.axFoot{position:sticky;bottom:0;background:rgba(5,7,12,.97);border-top:1px solid var(--edge);padding:14px 0;z-index:2}
+.axFoot span{margin-right:auto;color:var(--warm)}
+.axFoot button:disabled{opacity:.42}
+.axCols>section:nth-child(1),.axFlow>section:nth-of-type(1){--ink:#ff966f}
+.axCols>section:nth-child(2),.axFlow>section:nth-of-type(2){--ink:#ffc986}
+.axCols>section:nth-child(3),.axFlow>section:nth-of-type(3){--ink:#9ad9e8}
+.axCols>section:nth-child(4),.axFlow>section:nth-of-type(4){--ink:#bfadff}
+#dc .axCols h3,.axFlow section>b{color:var(--ink);font-weight:500}
+.axCols button{display:block;width:100%;margin:0 0 18px;padding:0}
+.axCols button span,.axRank button,.axFlow button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.axCols button b,.axRank button b{font-weight:430;white-space:nowrap;font-variant-numeric:tabular-nums}
+.axCols i{height:4px;display:block;position:relative;background:#ffffff16;margin:9px 0}
+.axCols i:before{content:'';display:block;height:100%;width:var(--fill);background:linear-gradient(90deg,transparent,var(--ink));transform-origin:left}
+.axCols i:after{content:'';position:absolute;height:10px;left:var(--ref);top:-3px;width:1px;background:white}
+.axHistory,.axDraft,.axTaste{margin:30px 0;border-top:1px solid var(--edge);padding:20px 0}
+.axHistory summary{cursor:pointer}
+.axHistory>div{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:12px 0;font-size:14px}
+#dc .axDraft textarea{display:block;background:none;border:0;border-bottom:1px solid #bcc8da80;color:white;font:inherit;font-size:clamp(19px,2vw,30px);width:100%;padding:10px 0;resize:vertical;letter-spacing:-.035em;margin-bottom:16px}
+.axEvidence{margin:20px 0}
+.ax label{min-width:0;display:block;font-size:13px;color:#a9b1c0}
+#dc .ax select{display:block;color:white;width:100%;max-width:100%;font-size:15px;background:#0c1018;border:0;border-bottom:1px solid #868c9c80;padding:11px 7px}
+.axContext{max-width:100%}
+.axContext label{max-width:min(400px,100%)}
+.axTotal b{font-size:32px;font-weight:460;letter-spacing:-.045em}
+.axScroll{overflow-x:auto;scrollbar-width:thin;padding:20px 0 5px}
+.axFlow{position:relative;display:flex;justify-content:space-between;min-width:1084px}
+.axFlow svg{position:absolute;top:32px;left:0;width:100%;height:250px;pointer-events:none}
+.axFlow section{width:16.974%;min-width:0}
+.axFlow section>b{display:block;height:32px;letter-spacing:-.03em}
+#dc .axFlow button{padding:0;width:100%;height:50px;line-height:1.25;font-size:14px;border-bottom:1px solid #ffffff13}
+#dc .axFlow button small{color:var(--ink);font-size:12px}
+.axRank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;margin-bottom:32px}
+#dc .axRank button{padding:15px 0;border-bottom:1px solid var(--edge);font-size:14px}
+.axRank b{color:#b7c8e0}
+#dc .axMode{margin-top:18px}
+.axProof strong,.peerMatch p strong{font-weight:500;color:#ffa186}
+#peerBoard .axLenses{flex-wrap:wrap;display:flex;gap:5px 17px;align-items:baseline}
+#peerBoard .axLenses button{margin:0;padding:7px 0}
+#peerBoard .peerChoices[hidden],#peerBoard .peerHow[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){
+
+ .axCols i:before{animation:axgrow .55s ease-out}
+ @keyframes axshow{from{opacity:0}}
+ @keyframes axgrow{from{transform:scaleX(0)}}
+}
+@media(max-width:980px){
+ .axTiles,.axCols,.axControls{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ .axHistory>div{grid-template-columns:1fr 1fr}
+ .axHistory time{grid-column:1/-1}
+ .axRank{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+ .axFoot,.axContext{gap:8px 12px}
+ #dc .axFoot button,#dc .ax select,#dc .axTiles button,#dc .axCols button{font-size:13px}
+ .axCols button span{display:block}
+ .axCols button b{display:block}
+ .axTiles b{padding-right:0}
+ #dc .axTiles:not(.axSheet) article>button:first-child small{padding-right:28px}
+ .axRank button{flex-wrap:wrap}
+ #dc .axFoot .dcSolid{width:100%;text-align:center}
+ #dc .dcBar{gap:8px 14px}
+}
+#dc .ax select{appearance:auto;padding-right:6px}
+.axContext{flex:1 1 550px}
+.axContext label:first-child{width:min(400px,100%)}
+.axMix{scroll-margin-top:90px}
+.axRank span{min-width:0}
+#dc .axFoot .dcSolid:hover,#dc .axActions .dcSolid:hover{color:#141921;background:#ff916e}
+@media(max-width:650px){.axContext label:first-child{width:100%}}
+
+.axFlow .axTie{stroke:var(--strand);transition:opacity .24s}
+.axTie path{stroke-linecap:round;vector-effect:non-scaling-stroke}
+.axTie .axThread{stroke-width:var(--weight);opacity:var(--strength);transition:opacity .24s,stroke-width .26s}
+.axTie .axLight{stroke-width:6;opacity:0;filter:blur(3px);transition:opacity .25s}
+.axFlow .axHit{stroke:transparent;stroke-width:8;pointer-events:stroke;cursor:pointer}
+.axTie:is(.lit,.chosen) .axThread{opacity:1;stroke-width:1.75}
+.axTie:is(.lit,.chosen) .axLight{opacity:.25}
+.axFlow.hasFocus .axTie:not(.lit){opacity:.19}
+#dc .axFlow button{position:relative;justify-content:space-between;transition:color .2s,opacity .22s;border:0;letter-spacing:-.035em}
+.axFlow button::after,.axFlow button::before{position:absolute;top:50%;margin-top:-1.6px;width:3.2px;height:3.2px;border-radius:50%;background:var(--ink);box-shadow:0 0 4px var(--ink);transition:transform .2s}
+.axFlow section:not(:last-child) button:after{content:"";right:calc(-4.35% - 1.6px)}
+.axFlow section:not(:first-of-type) button:before{content:"";left:calc(-4.35% - 1.6px)}
+#dc .axFlow button:is(.lit,:hover,[aria-pressed=true]){color:var(--ink)}
+.axFlow button:is(.lit,[aria-pressed=true])::after,.axFlow button:is(.lit,[aria-pressed=true])::before{background:white;transform:scale(1.35)}
+#dc .axFlow button small{font-variant-numeric:tabular-nums;font-size:12px;letter-spacing:0;color:#bcc6d7}
+#dc .axFlow button.lit small{color:white}
+.axRelation{min-height:2em;padding:10px 0;color:#eef1f8;font-size:14px;line-height:1.6;word-break:keep-all}
+@media(prefers-reduced-motion:no-preference){.axFlow .axThread{animation:drawThread .82s cubic-bezier(.32,.09,.19,1) backwards}@keyframes drawThread{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}}
+@media(prefers-reduced-motion:reduce){.axFlow *{transition:none!important}}
+
+#dc .axFlow button span{min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+#dc .axFlow button small{flex-shrink:0}
+#dc .axFlow .lit span{color:var(--ink)}
+#dc .axFlow section>b{font-weight:500}
