@@ -354,11 +354,11 @@ const starLight=2,lightScale=1.28; // Fixed 200% preset
 // On small displays, batch star cores and halos into one point draw. Keep the
 // 2D layer for paths, labels and hit testing, and as the no-WebGL fallback.
 let mobileBatch;
-function starBatch(canvas,scale,count){
+function starBatch(canvas,scale,count,scene){
  if(mobileBatch===undefined){
   try{mobileBatch=createStarBatch()}catch(e){mobileBatch=null;console.warn(e)}
  }
- return mobileBatch?.begin(canvas,scale,count)
+ return mobileBatch?.begin(canvas,scale,count,scene)
 }
 function createStarBatch(){
  const layer=document.createElement('canvas');
@@ -386,8 +386,21 @@ function createStarBatch(){
  }`);
  shader(gl.FRAGMENT_SHADER,`precision highp float;
  in vec4 col;in vec3 style;out vec4 frag;
+ uniform bool cinema;
  void main(){
   vec2 p=abs(gl_PointCoord-.5);
+  if(cinema){
+   // A one-pixel antialiased edge keeps subpixel motion continuous.
+   float d=length(p),edge=.5*fwidth(gl_PointCoord.x);
+   float a=1.-smoothstep(style.y-edge,style.y+edge,d);
+   if(style.x>0.){
+    float falloff=1.-smoothstep(style.y,style.x,d);
+    a=max(a,.38*falloff*falloff);
+    a=max(a,style.z*.72*falloff*(1.-smoothstep(0.,edge*1.5,min(p.x,p.y))));
+   }
+   frag=vec4(col.rgb,1.)*(a*col.a);
+   return;
+  }
   float alpha=step(max(p.x,p.y),style.y);
   if(style.x>0.){
    float r=length(p)/style.x;
@@ -402,7 +415,7 @@ function createStarBatch(){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  layer.addEventListener('webglcontextlost',()=>{layer.remove();mobileBatch=null;requestPaint()});
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
- const viewport=gl.getUniformLocation(program,'viewport'),ratio=gl.getUniformLocation(program,'ratio');
+ const viewport=gl.getUniformLocation(program,'viewport'),ratio=gl.getUniformLocation(program,'ratio'),cinema=gl.getUniformLocation(program,'cinema');
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
  for(const [i,size,offset] of [[0,4,0],[1,4,16],[2,1,32]]){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,36,offset)
@@ -412,13 +425,15 @@ function createStarBatch(){
  const rgb=new Map();
  return {
   detach(canvas){if(layer.parentNode&&layer.nextSibling===canvas)layer.remove()},
-  begin(canvas,scale,count){
+  begin(canvas,scale,count,scene){
    if(gl.isContextLost())return null;
    if(layer.nextSibling!==canvas)canvas.before(layer);
-   if(layer.width!==canvas.width||layer.height!==canvas.height){
-    layer.width=canvas.width;layer.height=canvas.height;
-    gl.viewport(0,0,layer.width,layer.height);gl.uniform2f(viewport,layer.width,layer.height)
-   }
+   // The film's stars can use native phone pixels without increasing the
+   // resolution of the 2D aurora, motion trails or labels.
+   const width=scene?Math.round(scene.w*scale):canvas.width,height=scene?Math.round(scene.h*scale):canvas.height;
+   if(layer.width!==width||layer.height!==height){layer.width=width;layer.height=height}
+   gl.viewport(0,0,width,height);gl.uniform2f(viewport,width,height);
+   gl.uniform1i(cinema,scene?1:0);
    if(data.length<count*9){
     data=new Float32Array(Math.max(count,4096)*9);
     gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW)
@@ -2818,7 +2833,7 @@ function startCinema(tour=false,fromWelcome=false){
 }
 function endCinema(){
  if(!film)return;
- const last=film;ReelAudio.close();cancelAnimationFrame(last.frame);cancelAnimationFrame(last.warm);film=null;id('cinema').close();
+ const last=film;mobileBatch?.detach(last.g.canvas);ReelAudio.close();cancelAnimationFrame(last.frame);cancelAnimationFrame(last.warm);film=null;id('cinema').close();
  if(!last.full&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
  lastFrame=0;size();requestPaint();
  if(last.resume&&!play){play=setInterval(tick,2100/speed);playLabel()}
@@ -2827,6 +2842,9 @@ function endCinema(){
 function resizeFilm(){
  const s=film,c=id('filmSky'),d=Math.min(2,devicePixelRatio||1);
  s.w=c.clientWidth;s.h=c.clientHeight;c.width=s.w*d;c.height=s.h*d;s.g.setTransform(d,0,0,d,0,0);
+ s.compactStars=!s.tour&&(s.w<=800||matchMedia('(pointer:coarse)').matches);
+ s.starScale=Math.min(3,devicePixelRatio||1);s.baseScale=d;
+ if(!s.compactStars)mobileBatch?.detach(c);
  s.last=0;filmDraw()
 }
 function filmControl(){
@@ -2939,6 +2957,11 @@ function filmDraw(){
  }
  const theme=T[k][2];
  const focus=ease(28,30)-ending;
+ const compact=s.compactStars;
+ const batch=compact?starBatch(g.canvas,s.starScale,s.data.length,s):null;
+ // Six shelves and the rotating volume pack thousands of works into a
+ // small area. Keep their centres distinct and open up on a single year.
+ const densityScale=clamp3(R/160,.82,1.15)*(1-.14*dim-.2*shelf+.14*series);
  for(const v of s.data){
   const {r,p,i,shared}=v,spark=r.spark,flatX=unit*r.mx,flatY=unit*r.my;
   const q=cs*p[2]-sn*p[0],z=sa*p[1]+ca*q,mag=8/(8-z);
@@ -2958,14 +2981,29 @@ function filmDraw(){
   const col=s.sourceColors?palette3[r.source]:ending>.5&&shared?'#ffb999':focus>.45&&hot?theme:shelf>.5?tints[i]:spark>.47?'#fffefa':'#cddcff';
   let rad=((.62+spark**3*1.02)*(1+mix*(mag-.92))+(hot?.65:0)*focus+(shared?1.02:0)*ending)*(portrait?.95:1);
   if(!reduce&&spark>.36&&Math.abs(turn)>.012){
-   g.globalAlpha=alpha*.54*Math.min(1,Math.abs(turn)*8);g.strokeStyle=s.sourceColors?col:'#d9e6ff';g.lineWidth=.38+spark*.32;
+   g.globalAlpha=alpha*(compact ? .24 : .54)*Math.min(1,Math.abs(turn)*8);g.strokeStyle=s.sourceColors?col:'#d9e6ff';g.lineWidth=.38+spark*.32;
    const ax=fold>.5?flatX-sx:volume>.5&&fold>0?ox-sx:dx,ay=fold>.5?flatY-sy:volume>.5&&fold>0?oy-sy:dy;
    g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-ax*turn*.22,y-ay*turn*.22,x-ax*turn*.47-ay*turn*.08,y-ay*turn*.47+ax*turn*.08);g.stroke()
+  }
+  if(compact){
+   const core=clamp3((.86+.66*rad)*densityScale,.96,2.6);
+   const light=clamp3(alpha*starLight);
+   const halo=Math.max(0,rad-.82)*densityScale;
+   if(batch){
+    batch.add(x,y,halo>0?core*.5+halo*4.1:0,core,col,light,spark>.992)
+   }else{
+    // WebGL unavailable: align each centre to physical canvas pixels.
+    const scale=s.baseScale,n=Math.max(1,Math.round(core*scale));
+    g.globalAlpha=light;g.fillStyle=col;
+    g.fillRect(Math.round(x*scale-n/2)/scale,Math.round(y*scale-n/2)/scale,n/scale,n/scale)
+   }
+   continue
   }
   g.globalAlpha=clamp3(alpha*starLight);
   if(rad<.89){const a=rad*lightScale;g.fillStyle=col;g.fillRect(x-a,y-a,2*a,2*a)}
   else{const a=rad*4.3*lightScale;g.drawImage(glyph(col,spark>.992),x-a,y-a,2*a,2*a)}
  }
+ batch?.draw();
  g.globalAlpha=1;
  if(!portrait&&w>850&&cut<2&&volume<1){
   g.save();g.font=font(w>1500?14:12);g.textAlign='center';g.textBaseline='middle';
