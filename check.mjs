@@ -216,6 +216,7 @@ for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read(
 for (const file of ['tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
 execFileSync(process.execPath,['check-discovery.mjs']);
 execFileSync(process.execPath,['check-axes.mjs']);
+execFileSync(process.execPath,['check-recommend.mjs']);
 const next=sw.replace(/diploma-atlas-[a-f0-9]{14}/,'diploma-atlas-'+ver);
 assert(next.includes('diploma-atlas-'+ver));
 if(process.argv.includes('--update'))writeFileSync('docs/sw.js',next);

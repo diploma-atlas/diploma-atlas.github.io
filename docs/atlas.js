@@ -144,7 +144,7 @@ function auto(){cancelIntroPlay();if(play)return stop();if(mode=='split')return;
 let mapCeiling=0,mapFloor=0,volumeFloor=0;
 function size(){
  if(tab!='map'||!D)return;W=field.clientWidth;H=field.clientHeight;if(!W||!H)return;
- dpr=Math.min(2,Math.max(1,devicePixelRatio));cv.width=W*dpr;cv.height=H*dpr;
+ dpr=(mode==='split'||mobileBatch===null)?starRatio():Math.min(2,Math.max(1,devicePixelRatio));cv.width=W*dpr;cv.height=H*dpr;
  const compact=H<=480,portrait=W<=800&&!compact;
  cx=W*(portrait?.5:.604);
  const nav=$('header nav');
@@ -353,6 +353,18 @@ const atlasInk='#f4f5fa',flare='#ff6949',tints=['#8dacf9','#71bffe','#79e7e0','#
 const starLight=2,lightScale=1.28; // Fixed 200% preset
 // On small displays, batch star cores and halos into one point draw. Keep the
 // 2D layer for paths, labels and hit testing, and as the no-WebGL fallback.
+const touchFirst=matchMedia('(pointer:coarse)');
+const mobileStars=()=>innerWidth<=800||touchFirst.matches;
+const starRatio=()=>Math.max(1,Math.min(mobileStars()?3:2,devicePixelRatio||1));
+// One profile for native star layers and the clipped 2D fallback.
+function drawPinpoint(batch,g,scale,x,y,radius,density,col,alpha,shine){
+ const core=clamp3((.86+.66*radius)*density,.96,2.6);
+ const halo=Math.max(0,radius-.82)*density;
+ if(batch){batch.add(x,y,halo>0?core*.5+halo*4.1:0,core,col,alpha,shine);return}
+ const n=Math.max(1,Math.round(core*scale));
+ g.globalAlpha=alpha;g.fillStyle=col;
+ g.fillRect(Math.round(x*scale-n/2)/scale,Math.round(y*scale-n/2)/scale,n/scale,n/scale)
+}
 let mobileBatch;
 function starBatch(canvas,scale,count,scene){
  if(mobileBatch===undefined){
@@ -386,11 +398,10 @@ function createStarBatch(){
  }`);
  shader(gl.FRAGMENT_SHADER,`precision highp float;
  in vec4 col;in vec3 style;out vec4 frag;
- uniform bool cinema;
+
  void main(){
   vec2 p=abs(gl_PointCoord-.5);
-  if(cinema){
-   // A one-pixel antialiased edge keeps subpixel motion continuous.
+  // A one-pixel antialiased edge keeps subpixel motion continuous.
    float d=length(p),edge=.5*fwidth(gl_PointCoord.x);
    float a=1.-smoothstep(style.y-edge,style.y+edge,d);
    if(style.x>0.){
@@ -399,23 +410,12 @@ function createStarBatch(){
     a=max(a,style.z*.72*falloff*(1.-smoothstep(0.,edge*1.5,min(p.x,p.y))));
    }
    frag=vec4(col.rgb,1.)*(a*col.a);
-   return;
-  }
-  float alpha=step(max(p.x,p.y),style.y);
-  if(style.x>0.){
-   float r=length(p)/style.x;
-   float halo=.37*(1.-smoothstep(.145,.22,r))+.53*(1.-smoothstep(.21,.42,r))+.10*(1.-smoothstep(.4,1.,r));
-   float crossLight=style.z*.6*(1.-smoothstep(.02,.06,min(p.x,p.y)/style.x));
-   alpha=max(alpha,max(halo,crossLight));
-  }
-  alpha*=col.a;
-  frag=vec4(col.rgb*alpha,alpha);
  }`);
  gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  layer.addEventListener('webglcontextlost',()=>{layer.remove();mobileBatch=null;requestPaint()});
  gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
- const viewport=gl.getUniformLocation(program,'viewport'),ratio=gl.getUniformLocation(program,'ratio'),cinema=gl.getUniformLocation(program,'cinema');
+ const viewport=gl.getUniformLocation(program,'viewport'),ratio=gl.getUniformLocation(program,'ratio');
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
  for(const [i,size,offset] of [[0,4,0],[1,4,16],[2,1,32]]){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,36,offset)
@@ -433,7 +433,7 @@ function createStarBatch(){
    const width=scene?Math.round(scene.w*scale):canvas.width,height=scene?Math.round(scene.h*scale):canvas.height;
    if(layer.width!==width||layer.height!==height){layer.width=width;layer.height=height}
    gl.viewport(0,0,width,height);gl.uniform2f(viewport,width,height);
-   gl.uniform1i(cinema,scene?1:0);
+
    if(data.length<count*9){
     data=new Float32Array(Math.max(count,4096)*9);
     gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW)
@@ -634,13 +634,14 @@ function drawStars(){
   }
  }
  const fading=a&&t<.74&&!starting&&!switching;
- const batch=mini&&q.length>300?starBatch(cv,dpr,q.length+(fading?a.from.size:0)):null;
+ const sharp=mobileStars(),density=clamp3(Math.min(W,H)/390,.85,1.12)*(stack ? .82 : three ? .90 : 1);
+ const batch=sharp?starBatch(cv,starRatio(),q.length+(fading?a.from.size:0),{w:W,h:H}):null;
  if(!batch)mobileBatch?.detach(cv);
  if(fading){
   const fade=(1-t/.74)**2;
   for(const [key,r] of a.from){
    if(drawn.has(key)||!inside(r.x,r.y))continue;
-   if(batch)batch.add(r.x,r.y,1.07*4.3*lightScale,0,'#ccd6f5',clamp3(r.opacity*fade*starLight),false);
+   if(batch)drawPinpoint(batch,ctx,dpr,r.x,r.y,1.07,density,'#ccd6f5',clamp3(r.opacity*starLight)*fade,false);
    else if(mini&&a.from.size>1000&&r.r.spark<.74){
     ctx.globalAlpha=clamp3(r.opacity*fade*starLight);
     ctx.fillStyle='#ccd6f5';ctx.fillRect(r.x-.6,r.y-.6,1.2,1.2)
@@ -666,18 +667,8 @@ function drawStars(){
  // Apply opacity after the 200% brightness cap. Applying it before the
  // cap made both years fully bright at the midpoint of the crossfade.
  const alpha=clamp3(resting*starLight)*opacity;
- if(batch){
-  const core=Math.round(Math.min(1.35,Math.max(.78,rad*.82))*dpr)/dpr;
-  const shine=v>.992||pulse>.62;
-  batch.add(x,y,rad>=.88||pulse>.1?rad*4.3*lightScale:0,core,c,alpha,shine)
- }else if(mini){
-  // Preserve faint stars at phone scale with a crisp, device-aligned core.
-  const core=Math.max(1,Math.round(Math.min(1.35,Math.max(.78,rad*.82))*dpr));
-  ctx.globalAlpha=alpha;
-  ctx.fillStyle=c;
-  ctx.fillRect(Math.round(x*dpr-core/2)/dpr,Math.round(y*dpr-core/2)/dpr,core/dpr,core/dpr)
- }
- if(!batch&&(!mini||rad>=.88||pulse>.1))star5(x,y,fav||hi?Math.max(2.55,rad):rad,c,alpha/starLight,v>.992||pulse>.62||fav)
+ if(sharp)drawPinpoint(batch,ctx,dpr,x,y,rad,density,c,alpha,v>.992);
+ else star5(x,y,fav||hi?Math.max(2.55,rad):rad,c,alpha/starLight,v>.992||pulse>.62||fav);
  if(fav||hi||r===hot)circle(x,y,fav?5.1:4,null,c,.95)
  if(!item.leaving&&opacity>.42)hits.push(item)
  }
@@ -853,7 +844,7 @@ function selectChange(){
 }
 function drawSplit(){
  if(!spatial)return;
- let edge=W*divider,mini=W<=800;
+ let edge=W*divider,mini=W<=800,sharp=mobileStars();
  for(let j of [0,1]){
   let col=j?'#ffa478':'#90baff',ox=mini?W*.5:W*(j?.75:.25)+W*(divider-.5)*.69,oy=H*.54;
   let rad=Math.max(35,Math.min(W*(mini?.4:.183),(H-(mini?330:216))*.405)),g=splitData[j].filter(r=>r.codes);
@@ -862,7 +853,8 @@ function drawSplit(){
   const point=r=>[ox+r.mx*rad,oy+r.my*rad];
   for(let r of g){
    let [x,y]=point(r),on=has(r,compareFocus);
-   star5(x,y,r===hover?.r?5:on?2.7:1.15,on?col:'#d3def7',on?.99:.35,on&&r.spark>.89);
+   if(sharp)drawPinpoint(null,ctx,dpr,x,y,r===hover?.r?3:on?1.8:.55,1,on?col:'#d3def7',on?.99:.5,false);
+   else star5(x,y,r===hover?.r?5:on?2.7:1.15,on?col:'#d3def7',on?.99:.35,on&&r.spark>.89);
    if((x>=edge)==Boolean(j))hits.push({x,y,r})
   }
   ctx.globalAlpha=1;
@@ -1902,6 +1894,67 @@ const peerAxes=[
  ['reuse','기존 건축','G0 G1 G2 G3 G4 G5 G6 G7 G8 H0 H4 H8 J5 J6'],
  ['base','대범주','']
 ];
+// A contrast is only meaningful with evidence on BOTH sides of each axis.
+const pathways=[
+ ['sameWay','같은 문제 · 비슷한 해법','담론과 건축적 조작이 모두 겹칩니다.'],
+ ['changeWay','같은 문제 · 다른 해법','담론은 겹치고, 확인된 건축적 조작은 하나도 겹치지 않습니다.'],
+ ['changeUse','다른 용도 · 비슷한 공간','공간 조직은 겹치지만 프로그램은 서로 다릅니다.'],
+ ['branchOut','다른 주제에서 찾기','담론은 서로 다르고, 조작이나 공간 조직을 공유합니다.']
+];
+const routeByKey=new Map(pathways.map(v=>[v[0],v]));
+function routeBasis(r){return r.facets||Four.tags(r.uid)}
+function routeReady(r,k){
+ const tags=routeBasis(r),has=a=>tags.some(t=>a.includes(t[0]));
+ return k==='changeUse'?has('P')&&has('S'):has('R')&&has(k==='branchOut'?'OS':'O')
+}
+const routeName=k=>routeByKey.get(k)?.[1]||Four.lenses[k]?.[0]||peerAxes.find(v=>v[0]===k)?.[1]||'종합';
+const routeAxis=t=>'ROSP'.indexOf(t[0]);
+function routeScore(r,lens){
+ if(lens!=='all'&&!routeReady(r,lens))return {basis:[],results:[],top:[]};
+ const basis=routeBasis(r),reference=new Set(basis),results=[];
+ const ordinary=lens==='all';
+ const legacy=peerTags(r).length?'all':'base';
+ const previous=new Map(scorePeers(r,legacy,true).results.map(m=>[m.d.uid,m]));
+ const weights=[1,1.15,1.1,1.25],totals=[0,0,0,0];
+ for(const t of basis)totals[routeAxis(t)]++;
+ for(const d of peerIndex.entries){
+  if(d.id===r.id)continue;
+  const tags=Four.tags(d.uid),n=[0,0,0,0],hits=[0,0,0,0],old=previous.get(d.uid);
+  for(const t of tags){
+   const a=routeAxis(t);n[a]++;if(reference.has(t))hits[a]++
+  }
+  const [R,O,S,P]=hits;
+  if(!(ordinary?old||R||O||S||P:
+   lens==='sameWay'?R&&O:
+   lens==='changeWay'?R&&n[1]&&!O:
+   lens==='changeUse'?S&&n[3]&&!P:
+   lens==='branchOut'?n[0]&&!R&&(O||S):false))continue;
+  let denom=0,value=0;
+  for(let i=0;i<4;i++){
+   if(!totals[i]||lens==='changeWay'&&i===1||lens==='changeUse'&&i===3||lens==='branchOut'&&!i)continue;
+   const weight=weights[i];
+   denom+=weight;
+   if(hits[i])value+=weight*(.8*hits[i]/totals[i]+.2*hits[i]/n[i])
+  }
+  const fraction=value/(denom||1);
+  const common=tags.filter(t=>reference.has(t)),shared=common.concat(old?.shared||[]);
+  const mix=legacy==='base' ? .18 : .38;
+  const score=fraction*(1-mix)+(old?.score||0)*mix;
+  if(score>0)results.push({d,shared,score,tags,common})
+ }
+ results.sort((a,b)=>b.score-a.score||b.common.length-a.common.length||b.shared.length-a.shared.length||a.d.uid.localeCompare(b.d.uid));
+ return {basis,results,top:results.slice(0,12)}
+}
+function routeProof(r,m,lens){
+ const ref=routeBasis(r),candidate=Four.tags(m.d.uid);
+ const axis=({changeWay:'O',changeUse:'P',branchOut:'R'})[lens];
+ const line=(name,values)=>values.length?'<span class="routeEvidence">'+name+'　'+esc(values.map(t=>Four.tag(t)||peerName(t)).join(' · '))+'</span>':'';
+ const proof=m.common?.length?m.common:m.shared;
+ const important={sameWay:'RO',changeWay:'R',changeUse:'S',branchOut:'OS'}[lens]||'ROSP';
+ const same=[...new Set([...important].map(a=>proof.find(t=>t[0]===a)).filter(Boolean).concat(proof))].slice(0,4);
+ const left=ref.filter(t=>axis?t[0]===axis:!candidate.includes(t)),right=candidate.filter(t=>axis?t[0]===axis:!ref.includes(t));
+ return line('공통',same)+(axis?line(r.localDesign?'내 설계':'기준작',left)+line('비교작',right):line('이 작품의 다른 단서',right.slice(0,2)))
+}
 let peerIndex=null,peer=null,peerResize=null;
 function createPeerIndex(){
  const entries=all.filter(r=>r.main&&r.words);
@@ -1919,12 +1972,15 @@ function createPeerIndex(){
 const peerName=t=>t.length===1?T[t][0]:D.branches[t][0];
 const peerTags=r=>Object.keys(r.subtags||{});
 function peerProfile(r,lens){
+ if(routeByKey.has(lens))return routeReady(r,lens)?routeBasis(r):[];
+ if(lens==='all'&&r.facets?.length&&!peerTags(r).length)return r.facets;
  const root=lens==='base'?[...r.codes]:peerTags(r);
  const filter=peerAxes.find(a=>a[0]===lens)[2];
  if(!filter)return root;
  const keep=new Set(filter.split(' '));return root.filter(t=>keep.has(t))
 }
-function scorePeers(r,lens){
+function scorePeers(r,lens,legacyOnly=false){
+ if(!legacyOnly&&(routeByKey.has(lens)||lens==='all'&&r.facets?.length))return routeScore(r,lens);
  if(Four.lens(lens))return Four.score(r.uid,lens);
  const {mass,byTag,columns}=peerIndex;
  const basis=peerProfile(r,lens),chosen=new Set(basis),pool=new Set();
@@ -2420,6 +2476,7 @@ const BrandFilm=(()=>{
    g.restore()
   }
   // Orbit real PCA coordinates, flatten to the discourse map, then lift back into depth.
+  const batch=s.compactStars?starBatch(g.canvas,s.starScale,s.people.length,s):null;
   if(reveal>0){
    const fly=burst*.086+(1-enter)*.2;
    const brightness=reveal*(1-.775*focus-.50*history-.55*lift);
@@ -2445,10 +2502,12 @@ const BrandFilm=(()=>{
      g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+vx*.5-vy*.035,y+vy*.5+vx*.035,x+vx,y+vy);g.stroke()
     }
     g.globalAlpha=clamp3(alpha);
-    if(spark<.56){const side=(port?1:1.22)*persp;g.fillStyle=m.col;g.fillRect(x-side*.5,y-side*.5,side,side)}
+    if(s.compactStars)drawPinpoint(batch,g,s.baseScale,x,y,(.62+spark**3*1.02)*persp,.95,m.col,clamp3(alpha),spark>.989);
+    else if(spark<.56){const side=(port?1:1.22)*persp;g.fillStyle=m.col;g.fillRect(x-side*.5,y-side*.5,side,side)}
     else{const rad=(1.8+4.9*spark**4)*persp*(port?.86:1);g.drawImage(m.sprite,x-rad,y-rad,rad*2,rad*2)}
    }
   }
+  batch?.draw();
   if(lift>0){
    const shade=g.createLinearGradient(0,h*.36,0,h*.9);
    shade.addColorStop(0,'#02030700');shade.addColorStop(.53,'#020307b5');shade.addColorStop(1,'#02030755');
@@ -2842,8 +2901,8 @@ function endCinema(){
 function resizeFilm(){
  const s=film,c=id('filmSky'),d=Math.min(2,devicePixelRatio||1);
  s.w=c.clientWidth;s.h=c.clientHeight;c.width=s.w*d;c.height=s.h*d;s.g.setTransform(d,0,0,d,0,0);
- s.compactStars=!s.tour&&(s.w<=800||matchMedia('(pointer:coarse)').matches);
- s.starScale=Math.min(3,devicePixelRatio||1);s.baseScale=d;
+ s.compactStars=mobileStars();
+ s.starScale=starRatio();s.baseScale=d;
  if(!s.compactStars)mobileBatch?.detach(c);
  s.last=0;filmDraw()
 }
@@ -2986,17 +3045,7 @@ function filmDraw(){
    g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-ax*turn*.22,y-ay*turn*.22,x-ax*turn*.47-ay*turn*.08,y-ay*turn*.47+ax*turn*.08);g.stroke()
   }
   if(compact){
-   const core=clamp3((.86+.66*rad)*densityScale,.96,2.6);
-   const light=clamp3(alpha*starLight);
-   const halo=Math.max(0,rad-.82)*densityScale;
-   if(batch){
-    batch.add(x,y,halo>0?core*.5+halo*4.1:0,core,col,light,spark>.992)
-   }else{
-    // WebGL unavailable: align each centre to physical canvas pixels.
-    const scale=s.baseScale,n=Math.max(1,Math.round(core*scale));
-    g.globalAlpha=light;g.fillStyle=col;
-    g.fillRect(Math.round(x*scale-n/2)/scale,Math.round(y*scale-n/2)/scale,n/scale,n/scale)
-   }
+   drawPinpoint(batch,g,s.baseScale,x,y,rad,densityScale,col,clamp3(alpha*starLight),spark>.992);
    continue
   }
   g.globalAlpha=clamp3(alpha*starLight);
@@ -4006,7 +4055,7 @@ function mountThreads(r,root,lens,links){
  document.body.classList.add('hasLinks');if(!rail.isConnected)id('controls').prepend(rail);fitSourceKey();
  const year=f.year?yearsText()+' · ':'';
  rail.innerHTML='<button class="anchorWork" title="'+esc(r.title)+'">'+esc(r.title)+'</button>'+
- '<div class="linkStatus"><span>'+year+(Four.lens(lens)?Four.lenses[lens][0]:peerAxes.find(a=>a[0]===lens)[1])+' · '+visible.length+'작품 연결</span><button id="linkList">목록'+(links.length!==visible.length?' '+links.length+'작품':'')+'</button><button id="unlink">연결 해제</button></div>'+
+ '<div class="linkStatus"><span>'+year+(routeName(lens))+' · '+visible.length+'작품 연결</span><button id="linkList">목록'+(links.length!==visible.length?' '+links.length+'작품':'')+'</button><button id="unlink">연결 해제</button></div>'+
  '<div class="threadRail">'+join(visible,(m,i)=>'<button data-rank="'+i+'" data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'</span><small>'+Math.round(m.score*100)+'점</small></button>')+'</div>';
  $('.anchorWork').onclick=()=>r.localDesign?go('personal'):details(r,lens);
  id('unlink').onclick=()=>unthread(true);
@@ -4019,11 +4068,11 @@ function mountThreads(r,root,lens,links){
 }
 function threadList(){
  const {r,lens,links,visible}=constellation;
- drawer('건축적 근접성','<h2>'+esc(r.title)+'</h2><p>'+(roleView&&!Four.lens(lens)?'역할 가중 · ':'')+(Four.lens(lens)?Four.lenses[lens][0]:peerAxes.find(a=>a[0]===lens)[1])+' 기준 · '+links.length+'작품 중 '+visible.length+'작품 연결</p>'+
- '<p>현재 탐색 조건에서 근접도가 높은 최대 12작품을 고릅니다. 선의 길이는 근접도와 무관합니다.'+(visible.length<links.length?' 현재 지도에 좌표가 없는 작품은 이 목록에만 표시합니다.':'')+'</p>'+peerRows(links))
+ drawer('건축적 근접성','<h2>'+esc(r.title)+'</h2><p>'+(roleView&&!Four.lens(lens)?'역할 가중 · ':'')+(routeName(lens))+' 기준 · '+links.length+'작품 중 '+visible.length+'작품 연결</p>'+
+ '<p>현재 탐색 조건에서 근접도가 높은 최대 12작품을 고릅니다. 선의 길이는 근접도와 무관합니다.'+(visible.length<links.length?' 현재 지도에 좌표가 없는 작품은 이 목록에만 표시합니다.':'')+'</p>'+peerRows(links,r,lens))
 }
-function peerRows(links){
- return '<div class="matchList">'+join(links,m=>'<button data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'<small>'+esc(S[m.d.source])+' · '+m.d.year+('point' in m&&!m.point?' · 현재 좌표 없음':'')+'<br>'+esc(m.shared.map(t=>Four.tag(t)||peerName(t)).join(' · '))+'</small></span><b>'+Math.round(m.score*100)+'점</b></button>')+'</div>'
+function peerRows(links,ref,lens){
+ return '<div class="matchList">'+join(links,m=>'<button data-work="'+m.d.uid+'"><span>'+esc(m.d.title)+'<small>'+esc(S[m.d.source])+' · '+m.d.year+('point' in m&&!m.point?' · 현재 좌표 없음':'')+(ref&&m.common?routeProof(ref,m,lens):'<br>'+esc(m.shared.map(t=>Four.tag(t)||peerName(t)).join(' · ')))+'</small></span><b>'+Math.round(m.score*100)+'점</b></button>')+'</div>'
 }
 function threadTip(r){
  if(!constellation||!r)return '';
@@ -4161,7 +4210,73 @@ function classifyText(text){
  }
  return {hits,scores}
 }
-function localEvidence(text){return classifyText(text).hits}
+// Personal inputs are analysed locally. Keep inferred labels editable and
+// separate from the legacy map vocabulary. No query or work ID is scored here.
+const facetNames={R:'담론',O:'건축적 조작',S:'공간 조직',P:'프로그램'};
+const facetRules={
+ R01:/주거비|저렴한.{0,8}(주택|주거)|공공임대|임대료|주거난|집값|부담 가능|affordable housing/i,
+ R02:/가구 변화|1인 가구|공동생활|공동거주|공동체 주거|공유 주거|코하우징|가족 (구성|수)|co[ -]?housing/i,
+ R03:/만남|만나|마주치|공동체|교류|모이는|고립|공동 식당|이웃|community|communal/i,
+ R04:/포용|평등|격차|장애|난민|이주민|노숙|누구나|누구에게나|취약|소외|inclusive|refugee/i,
+ R05:/참여|협동조합|공동.{0,6}운영|주민.{0,6}운영|자치|participatory/i,
+ R06:/돌봄|진료|의료|건강|치유|치매|심리|재활|치료|보육|요양|호스피스|케어|health|care|healing/i,
+ R07:/교통|단절|보행|연결|이동|자전거|끊어|끊긴|환승|mobility|pedestrian|reconnect/i,
+ R08:/쇠퇴|활력|인구 감소|인구가 줄|도시재생|지역.{0,6}활성|빈집|revitali|depopulation/i,
+ R09:/스프롤|도시 확장|고밀|토지 이용|신도시|과밀|densification/i,
+ R10:/경제|생업|상권|산업 기반|일자리|수공업|지역 산업|livelihood/i,
+ R11:/식량|먹거리|먹을거리|식품|농산물|식탁|식재료|food/i,
+ R12:/기억|유산|역사|흔적|정체성|구술|전통|heritage|memor(y|ies)/i,
+ R13:/배우|배움|교육|학습|문화 향유|책과|도서관|학교|문화시설|배울|독서|learning|educat/i,
+ R14:/침수|해수면|해일|재난|홍수|수해|폭염|열섬|기후|가뭄|범람|flood|climate/i,
+ R15:/에너지|탄소|온실가스|패시브|단열|carbon|energy/i,
+ R16:/생태|동식물|곤충|동물|야생|생물|다종|서식|자연 복원|갯벌|biodiversity|habitat|ecolog/i,
+ R17:/자원|폐기물|폐자재|회수|순환경제|재료.{0,6}재사용|재활용|물 순환|다시 쓰|고쳐 쓰|중고|circular|recycl/i,
+ R18:/감각|그림자|잔향|소리|청각|촉각|지각|오감|침묵|빛이 느껴|sensory|soundscape/i,
+ R19:/데이터센터|데이터 센터|가상현실|인공지능|디지털|로봇|자동화|메타버스|\bAI\b|digital|data cent/i,
+ R20:/실험하|실험적|유형.{0,6}실험|건축 실험|관습|experimental/i,
+ R21:/애도|죽음|추모|장례|장사시설|mourning|death/i,
+ O01:/전용|용도.{0,6}(전환|변경)|바꾸|바꿀|개조|리모델링|재가동|탈바꿈|전환|새로운 용도|다른 용도|재생하|adaptive reuse|convert|repurpose/i,
+ O02:/존치|기존.{0,14}(남기|남겨|유지|살리|보존|활용)|골조.{0,8}(남기|살리|유지)|보존하|retain|preserv/i,
+ O03:/개보수|보강|보수해|단열.{0,4}개선|리모델링|개축|retrofit|renovat/i,
+ O04:/증축|덧붙|덧대|extension/i,O05:/일부.{0,8}(철거|도려)|부분 철거|도려내|뜯어|partial demolition/i,
+ O06:/삽입|안에.{0,10}넣|끼워 넣|insert/i,O07:/틈새|고밀|자투리|빈 필지|infill/i,
+ O08:/가로지르|보행교|통로.{0,6}(내|낸|연결)|횡단|통과|육교|관통|다리를 놓|보행로를|footbridge|crossing/i,
+ O09:/지형|매입|땅.{0,8}묻|파내|절토|성토|excavat/i,O10:/들어 올|들어올|띄우|띄워|필로티|piloti/i,
+ O11:/둘러싸|외피|씌워|덮어|감싸|envelope/i,O12:/채광|자연광|빛.{0,8}(조절|들이)|통풍|환기|단열|일사|온도|ventilation|daylight/i,
+ O13:/식재|심어|심는|서식지|조림|정원.{0,6}조성|숲.{0,5}만들|녹화|planting/i,
+ O14:/빗물|저류|물길|수질|수처리|물.{0,5}정화|하수|우수 관리|rainwater|retention/i,
+ O15:/폐자재|중고|해체재|자재.{0,6}(회수|재활용|재사용)|부재.{0,5}(회수|재사용)|reclaimed/i,
+ O16:/조립|모듈|프리패브|프리팹|prefab|modular/i,O17:/가변|분해|해체 가능|재조립|벽.{0,4}옮|무대.{0,8}바꿀|disassembly|adaptable/i,
+ O18:/점진|단계적|순차적|incremental/i,O19:/매스.{0,5}(분|변형)|볼륨.{0,6}쪼개|fragmentation/i,
+ S01:/중정|안마당|마당을 공유|courtyard/i,S02:/중심 홀|중앙 홀|central hall/i,S03:/분동|군집|여러 채|작은 동|여러 동|cluster/i,
+ S04:/선형|가로형|축을 따라|따라 긴|linear/i,S05:/네트워크|거점.{0,6}연결|동선망|보행망|network/i,S06:/시퀀스|연속된 (방|공간)|공간의 연속|sequence/i,
+ S07:/관통|통과하는|통과 동선|through passage/i,S08:/순환 동선|순환로|고리형|루프형|loop/i,S09:/기둥 없|단일.{0,6}공간|대공간|무주 공간|오픈 플랜|open plan/i,
+ S10:/반복.{0,6}단위|격자|그리드|grid/i,S11:/집 속의 집|내포형|박스 인 박스|room within/i,S12:/전이 공간|단계적 경계|완충 공간|threshold/i,
+ S13:/층별|적층|수직으로 쌓|stacked/i,S14:/보이드|아트리움|atrium/i,S15:/계단식|단차|스킵 플로어|terraced/i,S16:/고가.{0,5}(하부|아래)|필로티|하부 개방|지면에서 띄|piloti/i,S17:/지하|땅.{0,8}묻|매입형|underground/i,
+ P01:/아파트|공동주택|집합주|주거 단지|주택단지|청년주택|코하우징|공공임대|collective housing|apartment/i,
+ P02:/단독주택|단독 주택|작은 집|개별 주택|single.family/i,P03:/임시.{0,2}주거|이재민|피난소|대피소|긴급 주거|shelter/i,
+ P04:/숙박|숙소|호텔|게스트하우스|hotel|hostel/i,P05:/학교|교실|배움터|유치원|캠퍼스|대학|school|classroom/i,
+ P06:/연구소|연구시설|실험실|연구기관|연구센터|연구원|laboratory|research cent/i,
+ P07:/도서관|아카이브|기록관|서고|열람|librar|archive/i,P08:/전시|박물관|미술관|갤러리|exhibition|museum|gallery/i,
+ P09:/공연|극장|음악당|콘서트|영화관|theat|concert/i,P10:/병원|진료소|치료센터|의료|재활|hospital|clinic/i,
+ P11:/돌봄|요양|노인복지|지원 시설|아동센터|보육|어린이집|호스피스|childcare|nursing home/i,
+ P12:/커뮤니티|주민.{0,4}(센터|시설)|마을 ?회관|시민회관|공동시설|community cent/i,P13:/예배|성당|사찰|종교|교회|추모관|장례|화장장|church|chapel|funeral/i,
+ P14:/수영장|체육|운동장|목욕|스포츠|사우나|gymnasium|bathhouse/i,P15:/사무실|오피스|업무시설|업무공간|office/i,
+ P16:/공방|작업장|작업실|스튜디오|제작소|workshop|studio/i,P17:/시장|상가|상점|식당|카페|상업|market|restaurant/i,
+ P18:/물류|제조|가공장|공장|산업단지|factory|logistic/i,P19:/농장|농업|농사|재배|농경|작물|경작|어업|양식장|farm|agricultur/i,
+ P20:/기차역|철도역|환승|터미널|공항|정류장|station|airport/i,P21:/데이터 ?센터|발전소|생산시설|처리장|재활용 시설|소각장|data cent|power plant/i,
+ P22:/공원|광장|정원|산책로|녹지|생태통로|도시 숲|park|plaza/i,P23:/정주지|마스터플랜|신도시|도시계획|지구 계획|masterplan/i,P24:/설치 작업|설치미술|미디어 아트|장치|installation/i
+};
+function inputFacets(text){
+ const hits={},body=text.normalize('NFKC').replace(/\s+/g,' ');
+ for(const [k,re] of Object.entries(facetRules)){
+  const m=body.match(re);
+  if(!m||/^(?:이|가|은|는)?\s*(?:아닌|말고|없이|제외)/.test(body.slice(m.index+m[0].length,m.index+m[0].length+5)))continue;
+  hits[k]=[m[0]]
+ }
+ return hits
+}
+function localEvidence(text){return {...classifyText(text).hits,...inputFacets(text)}}
 
 let personalDraft;
 function designPoint(draft){
@@ -4173,7 +4288,7 @@ function designPoint(draft){
   x+=Math.sin(a)/codes.length;y-=Math.cos(a)/codes.length
  }
  const norm=Math.hypot(x,y)**.35+1e-10;
- return {localDesign:true,title:draft.title.trim()||'내 설계',author:'내 설계 담론 찾기',codes,subtags,mx:x/norm,my:y/norm}
+ return {localDesign:true,facets:[...draft.chosen].filter(t=>Four.tag(t)),title:draft.title.trim()||'내 설계',author:'내 설계 담론 찾기',codes,subtags,mx:x/norm,my:y/norm}
 }
 function restoreDesign(){
  if(!personalDraft){
@@ -4183,7 +4298,8 @@ function restoreDesign(){
   personalDraft={title:ok?saved.title.slice(0,90):'',text:ok?saved.text.slice(0,5000):'',saved:ok,lens:'all'};
   if(ok){
    personalDraft.words=localEvidence(personalDraft.text);
-   personalDraft.chosen=new Set(saved.tags.filter(t=>typeof t==='string'&&(K.includes(t)||Object.hasOwn(D.branches,t))))
+   personalDraft.chosen=new Set(saved.tags.filter(t=>typeof t==='string'&&(K.includes(t)||Object.hasOwn(D.branches,t)||Object.hasOwn(AxisData.book,t))));
+   if(!saved.facetsVersion)for(const t of Object.keys(personalDraft.words))if(Four.tag(t))personalDraft.chosen.add(t);
    syncDesign(personalDraft)
   }
  }
@@ -4259,7 +4375,7 @@ function startDesignSky(){
  }
  let raf=0,playing=!reduce,reveal=!reduce,last=0,elapsed=0,shown=-1;
  function paintSky(){
-  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
+  const w=canvas.clientWidth,h=canvas.clientHeight,ratio=starRatio();
   if(!w||!h)return;
   if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
@@ -4286,8 +4402,8 @@ function startDesignSky(){
    return [w*.5+(u*co+z*si)*size*mag,h*.51+(depth*sn-v*cs)*size*mag,mag,alpha]
   }
   const [cx,cy]=position(0);
-  const compact=innerWidth<=800;
-  const batch=compact?starBatch(canvas,ratio,sky.length):null;
+  const compact=mobileStars();
+  const batch=compact?starBatch(canvas,ratio,sky.length,{w,h}):null;
   if(!batch)mobileBatch?.detach(canvas);
   // In the software fallback thin only the background, never the linked works.
   for(let i=0;i<sky.length;i+=compact&&!batch?3:1){
@@ -4297,7 +4413,7 @@ function startDesignSky(){
    const boundary=clamp3(Math.min(x,w-x,y,h-y)/(h*.20));
    if(!boundary)continue;
    const power=alpha*clamp3((.22+m.a*.7)*boundary*z);
-   if(batch)batch.add(x,y,r,0,m.color,power,m.shine);
+   if(compact)drawPinpoint(batch,g,ratio,x,y,r*.29,1,m.color,clamp3(power*1.22),m.shine);
    else{
     g.globalAlpha=power;
     g.drawImage(m.sprite??=glyph(m.color,m.shine),x-r,y-r,2*r,2*r)
@@ -4311,7 +4427,7 @@ function startDesignSky(){
    const active=i===highlighted;
    g.strokeStyle=active?'#ff855d':'#d9e2f7';g.lineWidth=active?1.5:.78;
    g.globalAlpha=(active?1:.74)*k*alpha;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(x-cx)*k,cy+(y-cy)*k);g.stroke();
-   g.globalAlpha=k*alpha;g.drawImage(glyph('#fffefa',true),x-10,y-10,20,20);
+   g.globalAlpha=k*alpha;const reach=compact?6:10;g.drawImage(glyph('#fffefa',true),x-reach,y-reach,reach*2,reach*2);
    if(active){g.beginPath();g.arc(x,y,6,0,twopi);g.stroke()}
   }
   g.globalAlpha=1;g.fillStyle='#ff784d';g.strokeStyle='#ff8058';g.lineWidth=1;
@@ -4360,7 +4476,7 @@ function personalPage(){
  '<p role="status" id="designNotice"></p><small>설명은 이 기기에서만 분석하며 서버에 보내지 않습니다.</small>'+
  '<details class="designExample"><summary>작성 팁과 분석 방법</summary><p>키워드만으로도 시작할 수 있습니다. ‘폐교, 도서관’에 어떤 공간을 남기고 누가 어떻게 쓰는지 덧붙이면 설계 의도가 더 잘 드러납니다.</p><blockquote>'+designExample+'</blockquote>'+
  '<p>작품명은 지도에만 표시합니다. 설명에서 15개 대범주와 '+Object.keys(D.branches).length+'개 세부 분류의 어휘를 찾고 문맥 규칙을 적용합니다. 공개 작품의 의미 모델은 적용하지 않아 분류가 빠지거나 더 잡힐 수 있습니다. 분석 후 직접 수정하실 수 있습니다.</p>'+
- '<p>대범주로 지도 위의 위치를 정하고, 세부 분류로 건축적 근접성을 계산합니다. 드물게 등장하는 공통 항목일수록 비중이 커집니다.</p>'+
+ '<p>지도에서는 대범주로 위치를 정합니다. 추천에는 설명에서 별도로 찾은 담론·건축적 조작·공간 조직·프로그램과 지도 분류를 사용합니다. 이 두 분류는 따로 수정할 수 있습니다. 드물게 등장하는 공통 항목일수록 비중이 커집니다.</p>'+
  '<p>개인 설계는 공개 지도와 통계에 포함되지 않습니다. 이 브라우저에는 한 작품만 저장되며 다시 저장하면 이전 설계를 덮어씁니다. 공용 기기에서는 사용 후 지워 주세요.</p></details>'+
  '</section><section id="designResult" aria-label="설계 분석 결과"></section></div></div>');
  const title=id('designTitle'),body=id('designText'),notice=id('designNotice');
@@ -4387,22 +4503,29 @@ function personalPage(){
    startDesignSky();return
   }
   stopDesignSky();
-  html('designResult','<h2>내 설계의 담론</h2><p>맞지 않는 항목을 누르면 목록에서 빠지고 닮은 작품이 바뀝니다.</p><div id="designActions"></div><div id="chosenTags"></div>'+
-   '<details class="designEdit"><summary>전체 분류에서 수정</summary>'+join(K,k=>'<details><summary>'+sw(k)+esc(T[k][0])+'</summary>'+join([k,...branchCodes(k)],t=>'<label><input type="checkbox" value="'+t+'" '+(draft.chosen.has(t)?'checked':'')+'>'+esc(peerName(t))+(t===k?' · 대범주':'')+'</label>')+'</details>')+'</details><div id="designMatches"></div>');
-  $('.designEdit').onchange=e=>{const {checked,value}=e.target;checked?draft.chosen.add(value):draft.chosen.delete(value);notice.textContent='';refresh()};
+  html('designResult','<h2>내 설계의 담론</h2><p>비교 기준을 바꿔 같은 질문을 다른 방식으로 푼 작품을 찾아보세요.</p><div id="designActions"></div><details id="activeFacets" class="designEdit"><summary>분류 확인</summary><p>맞지 않는 항목을 누르면 추천에서 빠집니다. 지도와 네 축의 분류는 각각 수정할 수 있습니다.</p><div id="chosenTags"></div></details>'+
+   '<details class="designEdit" id="editFacets"><summary>전체 분류에서 수정</summary>'+join(Four.axes,a=>'<details><summary>'+facetNames[a]+' · 추천 기준</summary>'+join(Four.keys.filter(t=>t[0]===a),t=>'<label><input type="checkbox" value="'+t+'" '+(draft.chosen.has(t)?'checked':'')+'>'+esc(Four.tag(t))+'</label>')+'</details>')+join(K,k=>'<details><summary>'+sw(k)+esc(T[k][0])+'</summary>'+join([k,...branchCodes(k)],t=>'<label><input type="checkbox" value="'+t+'" '+(draft.chosen.has(t)?'checked':'')+'>'+esc(peerName(t))+(t===k?' · 대범주':'')+'</label>')+'</details>')+'</details><div id="designMatches"></div>');
+  id('editFacets').onchange=e=>{const {checked,value}=e.target;checked?draft.chosen.add(value):draft.chosen.delete(value);notice.textContent='';refresh()};
   refresh()
  }
  function refresh(){
   syncDesign(draft);
-  html('chosenTags',join([...draft.chosen],t=>'<button data-remove-tag="'+t+'" title="선택 해제">'+sw(t[0])+esc(peerName(t))+'<span>×</span><small>'+(t.length===1?'대범주':'세부')+' · '+esc(draft.words[t]?.join(' · ')||'직접 선택')+'</small></button>')||'<p>선택된 담론이 없습니다. 아래에서 설계에 맞는 분류를 직접 골라 주세요.</p>');
-  for(const b of id('chosenTags').children)if(b.dataset.removeTag)b.onclick=()=>$('.designEdit input[value="'+b.dataset.removeTag+'"]').click();
-  const point=designPoint(draft),axes=peerAxes.filter(([k])=>peerProfile(point,k).length);
+  html('chosenTags',join([...draft.chosen],t=>Four.tag(t)?'<button data-remove-tag="'+t+'" title="선택 해제">'+esc(Four.tag(t))+'<span>×</span><small>'+facetNames[t[0]]+' · '+esc(draft.words[t]?.join(' · ')||'직접 선택')+'</small></button>':'<button data-remove-tag="'+t+'" title="선택 해제">'+sw(t[0])+esc(peerName(t))+'<span>×</span><small>'+(t.length===1?'대범주':'세부')+' · '+esc(draft.words[t]?.join(' · ')||'직접 선택')+'</small></button>')||'<p>선택된 담론이 없습니다. 아래에서 설계에 맞는 분류를 직접 골라 주세요.</p>');
+  for(const b of id('chosenTags').children)if(b.dataset.removeTag)b.onclick=()=>$('#editFacets input[value="'+b.dataset.removeTag+'"]').click();
+  const point=designPoint(draft),axes=[peerAxes[0],...pathways,...peerAxes.slice(1)].filter(([k])=>peerProfile(point,k).length);
   if(!peerIndex)peerIndex=createPeerIndex();
-  if(!axes.length){html('designActions','');html('designMatches','');return}
+  id('activeFacets').querySelector('summary').textContent='선택한 분류 · 네 축 '+point.facets.length+'개 / 지도 '+(draft.chosen.size-point.facets.length)+'개';
+  if(!axes.length){html('designActions','');html('designMatches','<p>분류를 찾지 못했습니다. 위에서 항목을 직접 고르거나 장소와 건축적 조작을 덧붙여 주세요.</p>');return}
   const lens=axes.some(([k])=>k===draft.lens)?draft.lens:axes[0][0];
+  draft.lens=lens;
   const {top,results}=scorePeers(point,lens);
   html('designActions','<div class="designButtons"><label for="designLens">비교 기준</label><select id="designLens" aria-label="건축적 근접성 기준">'+join(axes,([k,l])=>choose(k,l,lens))+'</select>'+(point.codes?'<button class="primary" id="designMap">지도에서 보기</button>':'<small>지도에 표시하려면 대범주를 선택하세요.</small>')+'</div>');
-  html('designMatches','<h2>건축적 근접성</h2>'+roleSwitch('personal')+'<details class="designEdit"><summary>역할 가중 읽는 법</summary>'+roleExplanation+roleProximity+'</details><p>공통 항목이 있는 '+fmt(results.length)+'작품 중 '+top.length+'작품 · '+(lens==='base'?'대범주':'세부 분류')+' 기준</p>'+peerRows(top));
+  const enriched=routeByKey.has(lens)||lens==='all'&&point.facets.length;
+  const note=routeByKey.get(lens)?.[2]||(enriched?'네 축과 지도 분류를 같이 비교합니다.':'');
+  const hint=!routeReady(point,'sameWay')?'담론과 건축적 조작을 하나씩 선택하면 같은 문제의 다른 해법도 볼 수 있습니다.':!routeReady(point,'changeUse')?'공간 조직과 프로그램을 하나씩 선택하면 다른 용도의 공간도 찾을 수 있습니다.':'';
+  html('designMatches','<h2>건축적 근접성</h2>'+roleSwitch('personal')+
+   '<details class="designEdit"><summary>비교 기준과 점수 읽는 법</summary><p>담론과 조작을 고르면 같은 문제를 어떻게 다르게 풀었는지 비교할 수 있습니다. 공간 조직과 프로그램을 고르면 다른 용도의 공간도 찾습니다. 양쪽에 근거가 있는 항목만 차이로 봅니다.</p><p>종합과 비교 추천은 네 축 일치도 62%와 세부 분류 점수 38%를 합산합니다. 세부 분류가 없으면 네 축 82%와 대범주 18%를 사용합니다. 일부러 다르게 고른 축은 일치도에서 뺍니다. 역할 가중은 지도 분류 점수에만 적용합니다. 입력에서 확인한 축만 비교 기준으로 제시합니다. 점수는 적합할 확률이 아닙니다.</p>'+roleExplanation+roleProximity+'</details>'+
+   (hint?'<small>'+hint+'</small>':'')+'<p>'+note+' '+fmt(results.length)+'작품 중 '+top.length+'작품</p>'+(top.length?peerRows(top,point,lens):'<p>이 조건에 맞는 작품이 없습니다. 다른 비교 기준을 선택해 보세요.</p>'));
   id('designLens').onchange=e=>{draft.lens=e.target.value;refresh()};
   if(point.codes||peerTags(point).length){
    const launch=document.createElement('button');launch.textContent='3D에서 보기';launch.className='primary';launch.onclick=()=>openMySpace(lens);
@@ -4413,13 +4536,14 @@ function personalPage(){
  id('analyzeDesign').onclick=()=>{
   if(!draft.text.trim()){notice.textContent='작품명은 표시용입니다. 설계 설명에 키워드나 문장을 적어 주세요.';body.focus();return}
   draft.words=localEvidence(draft.text);draft.chosen=new Set(Object.keys(draft.words));draft.lens='all';
-  notice.textContent='대범주 '+designPoint(draft).codes.length+'개 · 세부 분류 '+peerTags(designPoint(draft)).length+'개를 찾았습니다.';
+  const p=designPoint(draft);
+  notice.textContent='네 축에서 '+p.facets.length+'개, 지도에서 '+(draft.chosen.size-p.facets.length)+'개 항목을 찾았습니다.';
   render();
   if(innerWidth<=800)id('designResult').scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
  };
  id('saveDesign').onclick=()=>{
   try{
-   localStorage.setItem(localKey,JSON.stringify({title:draft.title,text:draft.text,tags:[...draft.chosen]}));
+   localStorage.setItem(localKey,JSON.stringify({title:draft.title,text:draft.text,tags:[...draft.chosen],facetsVersion:1}));
    draft.saved=true;notice.textContent='이 브라우저에 설계와 선택한 분류를 저장했습니다.'
   }catch{notice.textContent='브라우저 저장 공간을 사용할 수 없습니다.'}
  };

@@ -250,3 +250,11 @@ button:hover .dcPhoto img{transform:scale(1.05)}
 #dc .dcActs .dcRemove{color:#a8b0bc;padding:8px 0}
 #dc .dcActs .dcRemove:is(:hover,:focus-visible){color:#ff9076}
 @media(max-width:620px){#dc .dcActs{gap:6px 15px}}
+
+.routeEvidence{display:block;line-height:1.6;overflow-wrap:anywhere}
+.routeEvidence:first-child{margin-top:4px;color:#e2eafb}
+.dcRank .routeProof{grid-column:1/-1;margin-top:-7px}
+#dc .routeSelect{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px}
+#dc .routeNote{font-size:14px;color:#bcc8d9}
+#designActions .designButtons{flex-wrap:wrap}
+#designLens,#dcRoute{max-width:100%;min-width:0}

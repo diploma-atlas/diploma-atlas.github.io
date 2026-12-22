@@ -417,14 +417,16 @@ const Discover=(()=>{
   join(recommended,({label,r})=>lineItem(r.uid,'<p>'+label+'　·　'+e(Object.keys(r.subtags).filter(k=>k!==t).slice(0,3).map(name).join(' · '))+'</p>'))+btn('discover','비교 계속하기','','dcAccent')
  }
  function showGravity(u,reason=''){
-  if(!row(u)?.codes){notify('지도에 놓을 담론이 없어요.');return}
-  if(tab==='gravity'){trail.push({u:gravity.u,reason:gravity.reason,scroll:scrollY});trail=trail.slice(-30)}
+  if(!row(u)?.codes&&!Four.tags(u).length){notify('비교할 분류가 없어요.');return}
+  if(tab==='gravity'){trail.push({u:gravity.u,reason:gravity.reason,path:gravity.path,scroll:scrollY});trail=trail.slice(-30)}
   else{oldTab=tab;trail=[];coords.clear();origin={y:scrollY,drawer:!el('drawer').hidden,u}}
-  gravity={u,reason,scroll:0};go('gravity')
+  const path=tab==='gravity'&&gravity?.path&&routeReady(row(u),gravity.path)?gravity.path:'';
+  gravity={u,reason,path,scroll:0};go('gravity')
  }
  function gravityPage(){
   const {u,reason}=gravity,r=row(u);
-  const lens=Object.keys(r.subtags).length?'all':'base';
+  const lens=gravity.path||(Object.keys(r.subtags).length?'all':'base');
+  const path=routeByKey.get(lens),options=pathways.filter(([k])=>routeReady(r,k));
   if(!peerIndex)peerIndex=createPeerIndex();
   const prior=roleView;let ranked;
   try{roleView=true;ranked=scorePeers(r,lens).results}finally{roleView=prior}
@@ -432,15 +434,17 @@ const Discover=(()=>{
   const peers=ranked.filter(m=>!reason||tagged(m.d,reason));
   gravity.list=peers;
   return '<div class="dcRow dcHero"><h2>닮은 작품 찾기</h2>'+btn('back',trail.length?'이전 기준작':'돌아가기')+'</div><p>중심은 기준작, 반경은 현재 후보 안에서의 순위예요. 별끼리의 거리는 유사도를 뜻하지 않아요.</p>'+
-  '<div class="dcOrbit"><div><div class="dcRow"><select id="dcLens" aria-label="관심 이유로 좁히기"><option value="">모든 공통 담론</option>'+keys.map(k=>choose(k,name(k),reason)).join('')+'</select><small>'+fmt(peers.length)+'작품</small></div>'+
-  '<canvas id="dcSky" aria-label="기준작 주변의 추천 작품입니다. 목록에서도 같은 작품을 선택할 수 있습니다."></canvas><div id="dcHover" aria-live="polite"></div></div><div class="dcRanks">'+workBtn(u)+'<small>'+e(S[r.source])+'　'+r.year+'　·　기준작</small>'+btn('edit','저장',u)+'<p>공통 '+(lens==='base'?'대범주':'세부 분류')+'에 중요도·확신도와 희소성을 반영했어요. 제목으로 중심을 옮기거나 상세를 열어보세요.</p>'+
-  join(peers.slice(0,12),({d,score},i)=>'<div class="dcRank" data-rank="'+i+'">'+btn('center',e(d.title),d.uid)+'<small>'+(100*score).toFixed(1)+'점</small>'+workBtn(d.uid,'상세')+'</div>')+(!peers.length?'<p>이 조건에 맞는 이웃이 없어요. 다른 이유를 골라 보세요.</p>':'')+'</div></div>'
+  (options.length?'<label class="routeSelect">비교 기준<select id="dcRoute">'+choose('','종합',gravity.path)+options.map(([k,title])=>choose(k,title,gravity.path)).join('')+'</select></label>':'')+
+  (path?'<p class="routeNote">'+path[2]+' 작품 설명에서 추정한 분류를 기준으로 비교합니다.</p>':'')+
+  '<div class="dcOrbit"><div><div class="dcRow"><select id="dcLens" aria-label="관심 이유로 좁히기"><option value="">'+(path?'추가 조건 없음':'모든 공통 담론')+'</option>'+keys.map(k=>choose(k,name(k),reason)).join('')+'</select><small>'+fmt(peers.length)+'작품</small></div>'+
+  '<canvas id="dcSky" aria-label="기준작 주변의 추천 작품입니다. 목록에서도 같은 작품을 선택할 수 있습니다."></canvas><div id="dcHover" aria-live="polite"></div></div><div class="dcRanks">'+workBtn(u)+'<small>'+e(S[r.source])+'　'+r.year+'　·　기준작</small>'+btn('edit','저장',u)+'<p>'+(path?'선택한 조건에 맞는 작품을 나머지 축과 지도 분류로 정렬했습니다.':'공통 '+(lens==='base'?'대범주':'세부 분류')+'에 중요도·확신도와 희소성을 반영했어요.')+' 제목으로 중심을 옮기거나 상세를 열어보세요.</p>'+
+  join(peers.slice(0,12),({d,score},i)=>'<div class="dcRank" data-rank="'+i+'">'+btn('center',e(d.title),d.uid)+'<small>'+(100*score).toFixed(1)+'점</small>'+workBtn(d.uid,'상세')+(path?'<small class="routeProof">'+routeProof(r,peers[i],lens)+'</small>':'')+'</div>')+(!peers.length?'<p>이 조건에 맞는 이웃이 없어요. 다른 이유를 골라 보세요.</p>':'')+'</div></div>'
  }
  let coords=new Map();
  function chart(){
   const canvas=el('dcSky'),c=canvas.getContext('2d'),u=gravity.u;
   const points=gravity.list.map(({d,score},i,arr)=>{
-   const theta=Math.atan2(-d.y,d.x)+((parseInt(d.uid,16)%997)/997-.5)*.18;
+   const theta=Math.atan2(-d.y||0,d.x||0)+((parseInt(d.uid,16)%997)/997-.5)*.18;
    const rad=arr.length===1?.28:.14+.84*Math.pow(i/Math.max(1,arr.length-1),.36);
    const x=rad*Math.cos(theta),y=rad*Math.sin(theta);
    const old=coords.get(d.uid)||[.82*(d.x||0),-.82*(d.y||0)];
@@ -460,7 +464,7 @@ const Discover=(()=>{
    document.querySelectorAll('.dcRank').forEach((b,i)=>b.classList.toggle('active',i===n));paint()
   }
   function resize(){
-   size=canvas.clientWidth;const scale=Math.min(2,devicePixelRatio||1);canvas.width=canvas.height=Math.round(size*scale);
+   size=canvas.clientWidth;const scale=starRatio();canvas.width=canvas.height=Math.round(size*scale);
    c.setTransform(scale,0,0,scale,0,0);paint()
   }
   function paint(){
@@ -468,6 +472,7 @@ const Discover=(()=>{
    if(!canvas.isConnected||!size)return;
    const time=reduce?1:Math.min(1,(performance.now()-start)/810),t=time*time*(3-2*time),m=size/2,R=(m-7)*zoom;
    c.clearRect(0,0,size,size);
+   const small=mobileStars();
    const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,twopi);c.fill()};
    const cx=m+R*oldCenter[0]*(1-t),cy=m+R*oldCenter[1]*(1-t);
    if(t<1)for(const [k,[x,y]]of gone)dot(m+x*R,m+y*R,.85,'rgba(178,199,235,'+(.4*(1-t))+')');
@@ -479,7 +484,7 @@ const Discover=(()=>{
      c.strokeStyle='rgba(191,210,242,'+(.28*Math.sin(time*Math.PI))+')';c.lineWidth=.55;
      c.beginPath();c.moveTo(m+R*(p.old[0]*(1-tail)+tail*p.x),m+R*(p.old[1]*(1-tail)+tail*p.y));c.lineTo(x,y);c.stroke();
     }
-    if(big){dot(x,y,4.8,'#ffffff12');c.strokeStyle=active?'#ff8968':'#8b9bb664';c.lineWidth=active?1:.65;c.beginPath();c.moveTo(cx,cy);c.lineTo(x,y);c.stroke()}
+    if(big){dot(x,y,small?3.6:4.8,'#ffffff12');c.strokeStyle=active?'#ff8968':'#8b9bb664';c.lineWidth=active?1:.65;c.beginPath();c.moveTo(cx,cy);c.lineTo(x,y);c.stroke()}
     dot(x,y,active?3.7:big?2.3:points.length<600?1.35:.85,active?'#ff8968':big?'#fff':gravity.reason?tone(gravity.reason)+'a4':'#b3c5e58c')
    }
    dot(cx,cy,6,'#080a11');dot(cx,cy,3.8,'#ff795a');
@@ -512,6 +517,7 @@ const Discover=(()=>{
   if(el('dcQuestion'))el('dcQuestion').oninput=ev=>draft=ev.target.value;
   if(el('dcGroup'))el('dcGroup').onchange=ev=>{group=ev.target.value;draft=focusTag='';display=30;pair=[];picks=[];render(false)};
   if(el('dcFilter'))el('dcFilter').onchange=ev=>{filter=ev.target.value;display=30;render(false)};
+  if(el('dcRoute'))el('dcRoute').onchange=ev=>{gravity.path=ev.target.value;gravity.reason='';render(false);el('dcRoute').focus({preventScroll:true})};
   if(el('dcLens'))el('dcLens').onchange=ev=>{gravity.reason=ev.target.value;render(false);el('dcLens').focus({preventScroll:true})};
   photos();sync()
  }
