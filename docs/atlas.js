@@ -527,6 +527,7 @@ function yearMix3(t,spark){
  const u=clamp3((t-.32*spark)/.68);
  return u*u*(3-2*u)
 }
+const desktopGlow=matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
 // While a phone is orbiting, the same works are projected on each frame.
 // Drop this cache before a transition, which needs its own frozen origin.
 let orbitList=null,orbitPoints=null;
@@ -540,7 +541,13 @@ function drawStars(){
  let proj=three?eye3().project:null,year3=three&&switching;
  let lockedWork=focus3||lock,hot=hover?.r||lockedWork,active=three?list3:pts,drawn=new Map(),q=[],pins=[],used=[],inMotion=!!(a||fly||flatGoal||camGoal),sizeScale=clamp3(Math.sqrt(three?cam.k:tr.k),.65,2.2)
  if(stack)shelves(reveal);if(three)grid(proj,reveal)
- let fadeIn=starting||a?.kind=='filter';
+ // Never add the arrival flare on small screens or touch-first devices, even in landscape.
+ const glow=!mini&&desktopGlow.matches;
+ const fadeIn=starting||a?.kind=='filter';
+ function arrival(v,x,y){
+  const delay=clamp3(v*.20+(x/W)*.27+(y/H)*.13,0,.6);
+  return clamp3((t-delay)/.4)
+ }
  function place(r,data,pin,leaving=false){
  let x,y,z=0,m=1,v=r.spark;
  if(three)[x,y,z,m]=proj(data.v);else if(stack)[x,y]=stackLocation(r.mx,r.my,r.year-2021);else{x=X(r.mx);y=Y(r.my)}
@@ -549,13 +556,24 @@ function drawStars(){
  if(leaving){
   opacity=prior.opacity*(1-yearMix3(t,v));
   if(opacity<=.001)return
+  if(glow&&prior.pulse)pulse=prior.pulse*(1-soft)
  }else if(switching&&!pin){
-  // Crossfade at each star's resting colour and size, including interrupted years.
-  const start=prior?.opacity||0;
-  opacity=start+(1-start)*yearMix3(t,v)
+  const start=prior?.opacity||0,s=yearMix3(t,v);
+  opacity=start+(1-start)*s;
+  if(glow){
+   if(!prior||prior.leaving){
+    // Restore the diagonal wave on flat maps and stagger by star in 3D.
+    // Taper to zero before the final frame, even on an interrupted switch.
+    const spatial=three||flight,phase=spatial?s:arrival(v,ex,ey),peak=spatial ? .72 : .68;
+    pulse=Math.max(0,Math.min(1+(phase-peak)*3,(1-phase)/(1-peak)))*(1-start)
+   }else if(+f.year){
+    const peak=clamp3(v*.31+ex/W*.22+ey/H*.12+.12,.18,.82);
+    pulse=Math.max(0,1-Math.abs(t-peak)/.18)
+   }
+  }
  }else if(!prior&&fadeIn){
-  let delay=clamp3(v*.20+(ex/W)*.27+(ey/H)*.13,0,.6),s=clamp3((t-delay)/.4);
-  opacity=s*s*(3-2*s);if(!mini)pulse=Math.max(0,1-Math.abs(s-.68)*3.1)
+  const s=arrival(v,ex,ey);
+  opacity=s*s*(3-2*s);if(glow)pulse=Math.max(0,1-Math.abs(s-.68)*3.125)
   if(starting){x+=.07*(1-opacity)*(cx-x);y+=.07*(1-opacity)*(cy-y)}
  }else if(!prior)opacity=soft;
  else if(prior.opacity<1)opacity=prior.opacity+(1-prior.opacity)*soft;
