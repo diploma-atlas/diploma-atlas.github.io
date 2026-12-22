@@ -3458,19 +3458,25 @@ function selectYear3(){
  places=list3=visible.map(r=>catalog3.get(r.uid)).filter(Boolean);
  if(focus3&&focus3.source!='target'&&!list3.some(p=>p.r===focus3))focus3=null
 }
+const axisVector=(r,pc)=>pc?rolePC(r):axes.map(k=>r.codes.includes(k)?.89*roleMass(r,k):-.89);
+function axisCatalog(records,pc,spread){
+ const vec=r=>axisVector(r,pc);
+ let groups=d3.group(records,r=>vec(r).join('/'));const catalog=new Map();
+ for(let g of groups.values()){
+ let radius=spread?(pc?Math.min(.177,.021*Math.cbrt(g.length)*1.57):Math.min(.42,.134*Math.cbrt(g.length))):0;
+ g.forEach((r,i)=>{
+ let v=vec(r),seed=parseInt(r.uid,16)>>>0,t=(i+.5)/g.length,phi=i*2.39996322973,u=2*t-1,s=Math.sqrt(1-u*u),dr=g.length<2?0:radius*Math.cbrt(.09+.91*((seed%1021)/1021));
+ catalog.set(r.uid,{r,raw:v,v:[v[0]+dr*s*Math.cos(phi),v[1]+dr*u,v[2]+dr*s*Math.sin(phi)]})})
+ }
+ return catalog
+}
 function build3(){
  localMarker=null;if(spaceMode()){buildSpace();return}
  let pc=curve=='PCA';
  axes3=pc?D.pca.map((p,i)=>'PC'+(i+1)+' · '+(roleView?'역할 가중':p+'%')):axes.map((k,i)=>'XYZ'[i]+' · '+T[k][0]);
  bounds3=pc?[[-1.1,2.3],[-1.45,1.35],[-1.45,1.95]]:[[-1.4,1.4],[-1.4,1.4],[-1.4,1.4]];
- const vec=r=>pc?rolePC(r):axes.map(k=>r.codes.includes(k)?.89*roleMass(r,k):-.89);
- let groups=d3.group(pc?all.filter(d=>d.pc):all.filter(d=>d.words),r=>vec(r).join('/'));catalog3=new Map();
- for(let g of groups.values()){
- let radius=showSpace?(pc?Math.min(.177,.021*Math.cbrt(g.length)*1.57):Math.min(.42,.134*Math.cbrt(g.length))):0;
- g.forEach((r,i)=>{
- let v=vec(r),seed=parseInt(r.uid,16)>>>0,t=(i+.5)/g.length,phi=i*2.39996322973,u=2*t-1,s=Math.sqrt(1-u*u),dr=g.length<2?0:radius*Math.cbrt(.09+.91*((seed%1021)/1021));
- catalog3.set(r.uid,{r,raw:v,v:[v[0]+dr*s*Math.cos(phi),v[1]+dr*u,v[2]+dr*s*Math.sin(phi)]})})
- }
+ const vec=r=>axisVector(r,pc);
+ catalog3=axisCatalog(all.filter(d=>pc?d.pc:d.words),pc,showSpace);
  selectYear3();
  pins3=targets.map(r=>({r,v:vec(r),raw:vec(r)}));
  if(mine3?.codes){
@@ -3868,7 +3874,7 @@ function startDesignSky(){
  const panel=document.createElement('figure');
  panel.id='designSky';
  const featured=best.filter(m=>m.d.cover).slice(0,3);
- panel.innerHTML='<canvas aria-hidden="true"></canvas><figcaption><div><h2>'+esc(example.title)+'</h2><small>설계 예시와 닮은 '+best.length+'작품</small></div><button type="button" data-motion></button></figcaption>'+
+ panel.innerHTML='<canvas aria-hidden="true"></canvas><figcaption><div><h2>'+esc(example.title)+'</h2><small>설계 예시와 닮은 '+best.length+'작품</small></div><span class="skyLens"></span><button type="button" data-motion></button></figcaption>'+
   '<div class="skyWorks">'+join(featured,({d})=>'<button data-work="'+d.uid+'" title="'+esc(d.title)+'"><span class="skyPlate"></span><span class="skyName">'+esc(d.title)+'</span><small>'+esc(S[d.source])+' · '+d.year+'</small></button>')+'</div>';
  id('designResult').prepend(panel);
  const canvas=panel.querySelector('canvas'),g=canvas.getContext('2d'),btn=panel.querySelector('[data-motion]');
@@ -3879,14 +3885,37 @@ function startDesignSky(){
   link.onmouseenter=link.onfocus=()=>{highlighted=i;paintSky()};
   link.onmouseleave=link.onblur=()=>{highlighted=-1;paintSky()}
  }
- const center=designPCA(example.codes);
- const location3=p=>p.map((n,i)=>n-center[i]);
- const sky=all.filter(r=>r.main&&r.pc&&r.spark>.75).map(r=>({
-  p:location3(rolePC(r)),sprite:glyph(palette3[r.source]||'#f4f6ff',r.spark>.994),a:r.spark
- }));
- const neighbours=best.map(({d})=>location3(rolePC(d)));
- const radius=Math.max(1,...neighbours.map(v=>Math.hypot(...v)));
- let raf=0,playing=!reduce,reveal=!reduce,seen=false,last=0,elapsed=reduce?4:0;
+ // Keep the same works across the six projections. Compute each layout once,
+ // independently of the full map's camera, selected lens and active filters.
+ const lenses=Object.keys(lensNames),caption=panel.querySelector('.skyLens');
+ const linked=new Set(best.map(m=>m.d.uid));
+ const dots=all.filter(r=>r.main&&r.pc&&r.spark>.75&&!linked.has(r.uid));
+ const works=[...best.map(m=>m.d),...dots];
+ const sky=dots.map(r=>({sprite:glyph(palette3[r.source]||'#f4f6ff',r.spark>.994),a:clamp3((r.spark-.74)*3.4)}));
+ function frameFor(lens){
+  let catalog,anchor;
+  if(lens==='PCA'||lens==='X'){
+   const pc=lens==='PCA';
+   catalog=axisCatalog(works,pc,true);
+   anchor=pc?designPCA(example.codes):axisVector(example,false)
+  }else{
+   // Rarity is scaled against the full corpus, even in this small preview.
+   const items=lens==='rare'?all.filter(d=>d.words):works;
+   const layout=spaceLayout(lens,items,example,true);
+   catalog=layout.catalog;anchor=layout.marker.v
+  }
+  const points=works.map(d=>catalog.get(d.uid)?.v);
+  // Follow the example, but leave room for offset clusters and all linked stars.
+  const origin=anchor.map((v,i)=>.48*v+.52*d3.mean(points,p=>p?.[i]));
+  const distance=p=>Math.hypot(p[0]-origin[0],p[1]-origin[1],p[2]-origin[2]);
+  const radius=Math.max(.1,distance(anchor),d3.max(points.slice(0,best.length).filter(Boolean),distance)||0,
+    d3.quantile(points.filter(Boolean),.93,distance)*.87);
+  const normalize=p=>p&&p.map((v,i)=>(v-origin[i])/radius);
+  return [normalize(anchor),...points.map(normalize)]
+ }
+ const lensDurationMs=2000;
+ const frames=[frameFor(lenses[0])];
+ let raf=0,playing=!reduce,reveal=!reduce,last=0,elapsed=0,shown=-1;
  function paintSky(){
   const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
   if(!w||!h)return;
@@ -3894,34 +3923,54 @@ function startDesignSky(){
    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
   }
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
-  const t=elapsed*.193-.72,co=Math.cos(t),si=Math.sin(t),tilt=.29*Math.cos(t*.84);
-  const cx=w*.5,cy=h*.51,unit=Math.min(w*.45,h*.48)/radius;
-  function position([u,v,z]){
-   const depth=z*co-u*si,mag=1/(1-depth*.085);
-   return [cx+(u*co+z*si)*unit*mag,cy+(depth*Math.sin(tilt)-v*Math.cos(tilt))*unit*mag,mag]
+  const step=Math.floor(elapsed),index=step%lenses.length,next=(index+1)%lenses.length;
+  if(shown!==index){
+   shown=index;caption.textContent=lensNames[lenses[index]];
+   panel.dataset.lens=lenses[index]
   }
-  for(const m of sky){
-   const [x,y,z]=position(m.p),a=clamp3((m.a-.74)*3.4),r=(2+4*a*a)*z;
-   const boundary=clamp3(Math.min(x,w-x,y,h-y)/(h*.26));
+  // One unit per view, including the eased flight into the next one.
+  const phase=elapsed-step,blend=d3.easeCubicInOut(clamp3((phase-.42)/.58));
+  if(playing&&phase>.08&&!frames[next])frames[next]=frameFor(lenses[next]);
+  frames[index]??=frameFor(lenses[index]);
+  const from=frames[index],to=frames[next]||from;
+  const t=elapsed*.193-.72,co=Math.cos(t),si=Math.sin(t),tilt=.29*Math.cos(t*.84);
+  const size=Math.min(w*.45,h*.45),sn=Math.sin(tilt),cs=Math.cos(tilt);
+  function position(i){
+   const p=from[i]||to[i],q=to[i]||from[i];
+   if(!p)return null;
+   const alpha=!from[i]?blend:!to[i]?1-blend:1;
+   if(!alpha)return null;
+   const u=p[0]+(q[0]-p[0])*blend,v=p[1]+(q[1]-p[1])*blend,z=p[2]+(q[2]-p[2])*blend;
+   const depth=z*co-u*si,mag=1/(1-depth*.14);
+   return [w*.5+(u*co+z*si)*size*mag,h*.51+(depth*sn-v*cs)*size*mag,mag,alpha]
+  }
+  const [cx,cy]=position(0);
+  for(let i=0;i<sky.length;i++){
+   const point=position(1+best.length+i);
+   if(!point)continue;
+   const [x,y,z,alpha]=point,m=sky[i],r=(2+4*m.a*m.a)*z;
+   const boundary=clamp3(Math.min(x,w-x,y,h-y)/(h*.20));
    if(!boundary)continue;
-   g.globalAlpha=clamp3((.22+a*.7)*boundary*z);
+   g.globalAlpha=alpha*clamp3((.22+m.a*.7)*boundary*z);
    g.drawImage(m.sprite,x-r,y-r,2*r,2*r)
   }
-  neighbours.forEach((p,i)=>{
-   const [x,y]=position(p),k=reveal?d3.easeCubicOut(clamp3((elapsed-.058*i)/1.04)):1;
+  for(let i=0;i<best.length;i++){
+   const point=position(i+1);
+   if(!point)continue;
+   const [x,y,,alpha]=point,k=reveal?d3.easeCubicOut(clamp3((elapsed-.014*i)/.27)):1;
    const active=i===highlighted;
    g.strokeStyle=active?'#ff855d':'#d9e2f7';g.lineWidth=active?1.5:.78;
-   g.globalAlpha=(active?1:.74)*k;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(x-cx)*k,cy+(y-cy)*k);g.stroke();
-   g.globalAlpha=k;g.drawImage(glyph('#fffefa',true),x-10,y-10,20,20);
+   g.globalAlpha=(active?1:.74)*k*alpha;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(x-cx)*k,cy+(y-cy)*k);g.stroke();
+   g.globalAlpha=k*alpha;g.drawImage(glyph('#fffefa',true),x-10,y-10,20,20);
    if(active){g.beginPath();g.arc(x,y,6,0,twopi);g.stroke()}
-  });
+  }
   g.globalAlpha=1;g.fillStyle='#ff784d';g.strokeStyle='#ff8058';g.lineWidth=1;
   g.beginPath();g.arc(cx,cy,3.3,0,twopi);g.fill();
   g.beginPath();g.arc(cx,cy,7,0,twopi);g.stroke()
  }
  function animate(now){
   if(!last||now-last>=32){
-   if(last)elapsed+=Math.min(.09,(now-last)/1000);
+   if(last)elapsed+=(now-last)/lensDurationMs;
    last=now;paintSky()
   }
   raf=requestAnimationFrame(animate)
@@ -3931,11 +3980,12 @@ function startDesignSky(){
   const action=playing?'일시 정지':'재생';
   btn.title=action;btn.setAttribute('aria-label','예시 별자리 '+action);
   btn.innerHTML=icon(playing?'stop':'play');
-  if(playing&&seen&&!document.hidden)raf=requestAnimationFrame(animate);
+  const rect=panel.getBoundingClientRect();
+  if(playing&&!document.hidden&&rect.bottom>0&&rect.top<innerHeight)raf=requestAnimationFrame(animate);
   else paintSky()
  }
  btn.onclick=()=>{playing=!playing;reveal=false;update()};
- const sizeWatch=new ResizeObserver(paintSky),visible=new IntersectionObserver(entries=>{seen=entries[0].isIntersecting;update()});
+ const sizeWatch=new ResizeObserver(paintSky),visible=new IntersectionObserver(update);
  sizeWatch.observe(canvas);visible.observe(panel);document.addEventListener('visibilitychange',update);update();
  stopDesignSky=()=>{
   playing=false;cancelAnimationFrame(raf);sizeWatch.disconnect();visible.disconnect();
@@ -4126,11 +4176,11 @@ function localCloud(r){
  if(nearest[0].s===1)return nearest[0].d.umap;
  return [0,1,2].map(i=>d3.sum(nearest,p=>p.s**2*p.d.umap[i])/d3.sum(nearest,p=>p.s**2))
 }
-function spaceCoordinates(){
+function spaceCoordinates(lens){
  if(!peerIndex)peerIndex=createPeerIndex();
- if(curve==='rare')return rarityModel();
- if(curve==='cluster')return r=>r.umap||(r.localDesign?localCloud(r):null);
- if(curve==='method'){
+ if(lens==='rare')return rarityModel();
+ if(lens==='cluster')return r=>r.umap||(r.localDesign?localCloud(r):null);
+ if(lens==='method'){
   const sets=selections3.map(tags=>new Set(tags));
   return r=>{
    const tags=peerTags(r);
@@ -4147,30 +4197,35 @@ function spaceCoordinates(){
   return refs.map(b=>d3.sum(a.filter(t=>b.has(t)),mass)/d3.sum([...new Set([...a,...b])],mass))
  }
 }
-function buildSpace(){
- const vec=spaceCoordinates(),cloud=curve==='cluster',rare=curve==='rare';
- const records=all.filter(r=>r.words).map(r=>({r,raw:vec(r)})).filter(p=>p.raw);
- axes3=axisLabels().map((t,i)=>cloud?t:'XYZ'[i]+' · '+(curve==='refs'?vectorTitle(by[refs3[i]],14):t));
+function spaceLayout(lens,items,design,spread){
+ const vec=spaceCoordinates(lens),cloud=lens==='cluster',rare=lens==='rare';
+ const records=items.map(r=>({r,raw:vec(r)})).filter(p=>p.raw);
  const span=rare?[0,1,2].map(i=>d3.extent(records,q=>q.raw[i])):null;
- bounds3=[0,1,2].map(()=>cloud?[-1.58,1.58]:[-1.26,1.26]);
  function scale(raw){
   if(cloud)return raw.slice();
   return raw.map((v,i)=>{
    const u=rare?clamp3((v-span[i][0])/(span[i][1]-span[i][0]||1)):v;
-   return 2.28*((curve==='refs'||(rare&&i===0))?Math.sqrt(u):u)-1.14
+   return 2.28*((lens==='refs'||(rare&&i===0))?Math.sqrt(u):u)-1.14
   })
  }
- catalog3=new Map();
+ const catalog=new Map();
  for(const g of d3.group(records,p=>p.raw.join('/')).values()){
-  const radius=showSpace&&g.length>1?Math.min(cloud ? .10 : .29,(cloud ? .016 : .037)*Math.cbrt(g.length)):0;
+  const radius=spread&&g.length>1?Math.min(cloud ? .10 : .29,(cloud ? .016 : .037)*Math.cbrt(g.length)):0;
   g.forEach(({r,raw},i)=>{
    const angle=i*2.399963,u=(i+.5)*2/g.length-1,h=Math.sqrt(1-u*u),offset=[h*Math.cos(angle),u,h*Math.sin(angle)];
    const dr=radius*Math.cbrt(.1+.9*((parseInt(r.uid,16)%1021)/1021));
-   catalog3.set(r.uid,{r,raw,v:scale(raw).map((v,j)=>v+dr*offset[j])})
+   catalog.set(r.uid,{r,raw,v:scale(raw).map((v,j)=>v+dr*offset[j])})
   })
  }
- const raw=mine3&&vec(mine3);
- localMarker=raw?{r:mine3,raw,v:scale(raw)}:null;
+ const raw=design&&vec(design);
+ return {catalog,marker:raw?{r:design,raw,v:scale(raw)}:null}
+}
+function buildSpace(){
+ const cloud=curve==='cluster';
+ axes3=axisLabels().map((t,i)=>cloud?t:'XYZ'[i]+' · '+(curve==='refs'?vectorTitle(by[refs3[i]],14):t));
+ bounds3=[0,1,2].map(()=>cloud?[-1.58,1.58]:[-1.26,1.26]);
+ const layout=spaceLayout(curve,all.filter(r=>r.words),mine3,showSpace);
+ catalog3=layout.catalog;localMarker=layout.marker;
  pins3=[];selectYear3();tools3()
 }
 function spaceValue(raw){

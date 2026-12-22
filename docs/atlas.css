@@ -1811,6 +1811,7 @@ body.onmap #field #volumeViews{column-gap:clamp(30px,2.4vw,44px);padding-right:2
 #designSky canvas{display:block;width:100%;height:clamp(265px,42vh,456px)}
 #designSky figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:9px;font:520 16px Pre;letter-spacing:-.04em}
 #designSky small{margin-top:4px;display:block;font-size:13px}
+#designSky .skyLens{margin-left:auto;min-width:5.7em;text-align:right;font-size:14px;line-height:1.4;white-space:nowrap;color:#bcc7da}
 #designSky [data-motion]{color:#e4e9f2;display:grid;place-items:center;width:40px;height:40px}
 #designSky button:hover{color:var(--accent,#ff875e)}
 #designSky svg{width:17px;height:17px}
@@ -1836,8 +1837,11 @@ body.onmap #field #volumeViews{column-gap:clamp(30px,2.4vw,44px);padding-right:2
  .designLabel{margin-top:15px}
  .designForm .designExample{margin-bottom:0}
  #designSky .skyWorks small{font-size:11px}
+ #designSky figcaption{gap:6px}
+ #designSky .skyLens{font-size:12px}
  .skyPlate,.skyPlate .workPreview{aspect-ratio:1.33}
 }
+@media(max-width:350px){#designSky h2{font-size:17px}}
 @media(max-width:800px){#designSky canvas{height:clamp(210px,69vw,315px)}}@media(min-width:801px){
  body.hasLinks #linkedWorks{position:relative;isolation:isolate}
  body.hasLinks #linkedWorks::after{content:"";pointer-events:none;position:absolute;inset:-10px -48px -10px calc(-1 * var(--pad));z-index:-1;background:linear-gradient(to right,#020408ed,rgba(2,4,8,.83) calc(100% - 54px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 12px),transparent)}
