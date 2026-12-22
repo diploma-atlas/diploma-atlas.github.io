@@ -24,7 +24,7 @@ assert.deepEqual(readdirSync('docs').sort(),[...allowed,'boards'].sort());
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
- if(!/\.(ttf|woff2|png|bin|mp3)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
+ if(!/\.(ttf|woff2|png|bin|mp3)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='drawing-neighbors.json'?raw.toString().replace(/\.pdf\b/gi,''):f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
  if(f!=='sw.js')hash.update(f).update(raw);
 }
@@ -32,6 +32,62 @@ const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
 const boards=JSON.parse(read('boards.js').trim().match(/^const Boards=(.*);$/)[1]);
 const drawings=new Set(),lookup=new Map(dataset.rows.map(r=>[r.uid,r]));
+// Evidence contains public, per-drawing source URLs only. No archive paths or image bytes.
+{
+ const graph=JSON.parse(read('drawing-neighbors.json'));
+ assert.deepEqual(Object.keys(graph).sort(),['evidence','modes','rows']);
+ assert.deepEqual(graph.modes,['overall','site','plan','section','elevation','axon']);
+ const known=new Set('2021.rca.ac.uk 2022.rca.ac.uk 2023.rca.ac.uk 2024.rca.ac.uk 2025.rca.ac.uk 2026.rca.ac.uk 228780-espazium-esp.obj.exigo.ch admin.diploma.arc.usi.ch architectureprizecom.s3-us-west-2.amazonaws.com assets.aaschool.ac.uk d10ic2gxw9yhll.cloudfront.net d37vpt3xizf75m.cloudfront.net d3nfach4wyzdk1.cloudfront.net dash.harvard.edu filelist.tudelft.nl foa-media.arch.hku.hk i0.wp.com image.isu.pub images.ctfassets.net images.squarespace-cdn.com livingarchives.epfl.ch media-r2.canadianarchitect.com repository.tudelft.nl storage.googleapis.com t.e7096c671.entry.domains uwaterloo.ca uwspace.uwaterloo.ca works.arch.ethz.ch www.archiprix.nl www.architecturegraduationprojects.com www.baunetz-campus.de www.gsd.harvard.edu www.jia-kanto.org www.nzia.co.nz www.presidentsmedals.com www.shinyoungfoundation.org'.split(' '));
+ const pages=new Set('www.archiprix.nl www.jia-kanto.org livingarchives.epfl.ch repository.tudelft.nl uwspace.uwaterloo.ca dash.harvard.edu'.split(' '));
+ const used=new Set();
+ for(const record of graph.evidence){
+  const [kind,source,page,uid]=record,url=new URL(source);
+  assert(record.length===4&&Number.isInteger(kind)&&kind>=1&&kind<=5&&lookup.get(uid)?.main);
+  assert(url.protocol==='https:'&&known.has(url.host)&&!url.username&&!url.password&&!url.hash);
+  assert(!/signature|access.token|api.key|credential|authorization|x-amz-/i.test(source));
+  assert(Number.isInteger(page)&&page>=0&&(!page||pages.has(url.hostname)));
+  if(/\.pdf\b/i.test(source))assert(page>0||(/\.(?:jpg|jpeg|webp|png)$/i.test(url.pathname)&&['assets.aaschool.ac.uk','works.arch.ethz.ch'].includes(url.hostname)));
+ }
+ for(const [u,modes] of Object.entries(graph.rows)){
+  assert(lookup.get(u)?.main&&modes.length===6&&modes[0].length>0);
+  for(const [mode,hits] of modes.entries()){
+   const seen=new Set([lookup.get(u).id]);
+   assert(hits.length<=10);
+   for(const [v,bits,a,b]of hits){
+    const other=lookup.get(v),q=graph.evidence[a],r=graph.evidence[b];
+    assert(other?.main&&!seen.has(other.id)&&graph.rows[v]&&q[3]===u&&r[3]===v&&q[0]===r[0]);
+    assert(Number.isInteger(bits)&&bits>0&&bits<32&&(bits&(1<<(q[0]-1))));
+    if(mode)assert(q[0]===mode&&bits===1<<(mode-1));
+    seen.add(other.id);used.add(a);used.add(b);
+   }
+  }
+ }
+ assert(used.size===graph.evidence.length&&used.size>0);
+ console.log(Object.keys(graph.rows).length,'drawing queries,',used.size,'comparison images and pages');
+}
+
+// Precomputed cover matches must respect project identity and the displayed evidence.
+{
+ const images=readFileSync('docs/study-views.bin'),count=images.readUInt32LE(4);
+ assert.equal(images.toString('ascii',0,4),'DVA1');
+ assert.equal(images.length,8+64*count);
+ const data=JSON.parse(read('axes-data.js').trim().match(/^const AxisData=(.*);$/)[1]),keys=Object.keys(data.book);
+ const works=Array.from({length:count},(_,i)=>lookup.get(images.readUInt32LE(8+i*4).toString(16).padStart(8,'0')));
+ assert.equal(new Set(works).size,count);
+ const tags=works.map(r=>{assert(r?.main&&r.cover);return (data.rows[r.uid]?.[0]||[]).map(i=>keys[i])});
+ for(let i=0;i<count;i++)for(let mode=0;mode<3;mode++){
+  const seen=new Set([works[i].id]);let end=false;
+  for(let j=0;j<10;j++){
+   const k=images.readUInt16LE(8+4*count+i*60+mode*20+2*j)-1;
+   if(k===-1){end=true;continue}
+   assert(!end&&k<count&&!seen.has(works[k].id));seen.add(works[k].id);
+   if(mode<2)assert(tags[i].some(t=>t[0]==='SO'[mode]&&tags[k].includes(t)));
+  }
+  if(mode===2)assert(seen.size>1)
+ }
+}
+
+
 for(const [uid,data] of Object.entries(boards)){
  const r=lookup.get(uid);
  assert(['GSD','KIA'].includes(r?.source)&&/^[a-f0-9]{8}$/.test(uid));

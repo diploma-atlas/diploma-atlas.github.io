@@ -30,7 +30,7 @@ for(let i=0;i<arr.length;i+=Math.ceil(arr.length/12)){
    assert.notEqual(u,v);
    assert(m.score>=0&&m.score<=last);last=m.score;
    assert(both.length&&both.length===m.shared.length);
-   assert(({blend:true,ask:matches('R'),act:matches('O'),room:matches('S'),diverge:matches('R')&&found('O')&&!matches('O'),bridge:found('P')&&!matches('P')&&(matches('O')||matches('S'))})[k]);
+   assert(({blend:true,program:matches('P'),ask:matches('R'),act:matches('O'),room:matches('S'),diverge:matches('R')&&found('O')&&!matches('O'),bridge:found('P')&&!matches('P')&&(matches('O')||matches('S'))})[k]);
    compared++
   }
  }

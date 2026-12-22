@@ -87,7 +87,7 @@ const Discover=(()=>{
   const u=uid(r);
   const head=document.querySelector('#detail .workHeading');
   if(!head)return;
-  head.insertAdjacentHTML('beforeend','<div class="dcWork">'+btn('edit','저장',u)+(row(u).codes?btn('gravity','닮은 작품 찾기',u):'')+btn('saved','저장한 작품')+'</div>');sync()
+  head.insertAdjacentHTML('beforeend','<div class="dcWork">'+btn('edit','저장',u)+btn('saved','저장한 작품')+'</div>');sync()
  }
  function photo(r){
   return '<span class="dcPhoto" data-photo="'+r.uid+'">'+(!r.cover?'설명문으로 보기':'')+'</span>'
@@ -433,7 +433,7 @@ const Discover=(()=>{
   const keys=uniq([...(db.items[u]?.tags||[]),...Object.keys(r.subtags),...r.codes]);
   const peers=ranked.filter(m=>!reason||tagged(m.d,reason));
   gravity.list=peers;
-  return '<div class="dcRow dcHero"><h2>닮은 작품 찾기</h2>'+btn('back',trail.length?'이전 기준작':'돌아가기')+'</div><p>중심은 기준작, 반경은 현재 후보 안에서의 순위예요. 별끼리의 거리는 유사도를 뜻하지 않아요.</p>'+
+  return '<div class="dcRow dcHero"><h2>별자리로 탐색</h2>'+btn('back',trail.length?'이전 기준작':'돌아가기')+'</div><p>중심은 기준작, 반경은 현재 후보 안에서의 순위예요. 별끼리의 거리는 유사도를 뜻하지 않아요.</p>'+
   (options.length?'<label class="routeSelect">비교 기준<select id="dcRoute">'+choose('','종합',gravity.path)+options.map(([k,title])=>choose(k,title,gravity.path)).join('')+'</select></label>':'')+
   (path?'<p class="routeNote">'+path[2]+' 작품 설명에서 추정한 분류를 기준으로 비교합니다.</p>':'')+
   '<div class="dcOrbit"><div><div class="dcRow"><select id="dcLens" aria-label="관심 이유로 좁히기"><option value="">'+(path?'추가 조건 없음':'모든 공통 담론')+'</option>'+keys.map(k=>choose(k,name(k),reason)).join('')+'</select><small>'+fmt(peers.length)+'작품</small></div>'+
@@ -589,7 +589,8 @@ const Discover=(()=>{
    case 'erase':if(confirm('이 기기의 저장 작품, 관심 이유, 질문과 비교 기록을 모두 지울까요? 내 설계 입력은 유지됩니다.')){
     db=empty();resetUI();updateStorage()
    }break;
-   case 'gravity':showGravity(x,tab==='taste'&&focusTag&&(tagged(row(x),focusTag)||db.items[x]?.tags.includes(focusTag))?focusTag:'');break;
+   case 'gravity':openReference(row(x));break;
+   case 'orbit':showGravity(x,tab==='taste'&&focusTag&&(tagged(row(x),focusTag)||db.items[x]?.tags.includes(focusTag))?focusTag:'');break;
    case 'center':showGravity(x,gravity.reason);break;
    case 'back':{
     if(trail.length){gravity=trail.pop();render();scrollTo(0,gravity.scroll);break}

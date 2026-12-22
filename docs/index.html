@@ -31,9 +31,10 @@
 <div id="shade" hidden></div><section id="drawer" hidden role="dialog" aria-modal="true" aria-label="세부 정보"><div class="drawerhead"><span id="drawerTitle"></span><button id="close" aria-label="닫기"><i data-i="close"></i></button></div><div id="detail"></div></section>
 <dialog id="welcome" aria-labelledby="welcomeTitle">
 <h2 id="welcomeTitle">무엇을 하고 싶나요?</h2>
-<button data-start="tour" autofocus><span>Diploma Atlas 소개</span><small>수많은 졸업설계 속에서 내가 하고 싶은 건축을 발견하세요. (25초)</small><i data-i="play" aria-hidden="true"></i></button>
-<button data-start="personal"><span>내 설계 담론 찾기</span><small>설계 아이디어를 적고 관련 담론과 비슷한 작품을 찾아보세요.</small></button>
-<button data-start="map"><span>바로 지도 보기</span><small>별을 눌러 작품과 도판을 직접 살펴보세요.</small></button>
+<button data-start="discover" autofocus><span>졸업설계 주제를 찾고 있어요</span><small>마음에 드는 작품을 고르며 내 건축적 관심사를 발견해 보세요.</small></button>
+<button data-start="list"><span>참고할 작품을 찾고 있어요</span><small>주제와 공간, 설계 방법으로 사례를 찾아보세요.</small></button>
+<button data-start="personal"><span>이미 진행 중인 설계가 있어요</span><small>내 설계 설명을 바탕으로 관련 담론과 닮은 작품을 찾아보세요.</small></button>
+<div class="startLinks"><button data-start="map">자유롭게 지도 둘러보기</button><button data-start="tour"><i data-i="play" aria-hidden="true"></i>소개 영상 <small>25초</small></button></div>
 </dialog>
 <dialog id="finder"><div class="searchline"><i data-i="search"></i><input id="search" type="search" placeholder="작품명, 설계자, 학교, 연도, 담론" autocomplete="off" aria-label="검색어"><button id="esc">닫기</button></div><div id="found"></div></dialog>
 <dialog aria-label="작품 저장" id="dcEditor"></dialog><input hidden type="file" accept=".json,application/json" id="dcImport"><div hidden role="status" id="dcNotice"></div>

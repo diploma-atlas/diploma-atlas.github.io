@@ -27,6 +27,8 @@
 !/docs/.nojekyll
 
 !/docs/previews.bin
+!/docs/study-views.bin
+!/build_views.py
 !/docs/tour-images.js
 
 !/build_embedding.py
@@ -46,3 +48,5 @@
 !/docs/parallax.mp3
 !/build_score.py
 !/check-recommend.mjs
+!/build_drawings.py
+!/docs/drawing-neighbors.json

@@ -5,6 +5,7 @@ const Four=(()=>{
  names={R:'담론',O:'건축적 조작',S:'공간 조직',P:'프로그램'},
  lenses={
  blend:['네 축 종합','한 항목 이상을 공유하는 작품',[45,20,10,25]],
+ program:['프로그램','프로그램이 겹치는 작품',[15,10,10,65]],
  ask:['같은 질문','담론이 겹치는 작품',[65,15,5,15]],
  act:['닮은 해법','건축적 조작이 겹치는 작품',[15,65,10,10]],
  room:['비슷한 공간','공간 조직이 겹치는 작품',[10,15,65,10]],
@@ -22,7 +23,7 @@ const Four=(()=>{
  const tags=u=>lists[u]||[],has=(u,k)=>tags(u).includes(k),part=(u,k)=>tags(u).filter(t=>t[0]===k);
  const valid=(u,k)=>{
   const a=t=>part(u,t).length>0;
-  return ({blend:tags(u).length>0,ask:a('R'),act:a('O'),room:a('S'),diverge:a('R')&&a('O'),bridge:a('P')&&(a('O')||a('S'))})[k]
+  return ({blend:tags(u).length>0,program:a('P'),ask:a('R'),act:a('O'),room:a('S'),diverge:a('R')&&a('O'),bridge:a('P')&&(a('O')||a('S'))})[k]
  };
  function prepare(){
   if(index.size)return;
@@ -37,7 +38,7 @@ const Four=(()=>{
   if(ref&&valid(u,k))for(const [v,d] of index){
    if(v===u)continue;
    const b=d.bits,a=ref.bits,r=a[0]&b[0],o=a[1]&b[1],s=a[2]&b[2],p=a[3]&b[3];
-   if(!(k==='blend'?(r||o||s||p):k==='ask'?r:k==='act'?o:k==='room'?s:k==='diverge'?r&&b[1]&&!o:b[3]&&!p&&(o||s)))continue;
+   if(!(k==='blend'?(r||o||s||p):k==='program'?p:k==='ask'?r:k==='act'?o:k==='room'?s:k==='diverge'?r&&b[1]&&!o:b[3]&&!p&&(o||s)))continue;
    let sum=0,j=0;
    for(let i=0;i<4;i++){
     let dot=0,end=j+axisTags[i].length;
@@ -54,11 +55,11 @@ const Four=(()=>{
  }
  function match(root,m,k){
   const {d,score,shared}=m;
-  const common=k==='blend'?shared:shared.filter(t=>k==='bridge'?'OS'.includes(t[0]):t[0]===({act:'O',room:'S'}[k]||'R'));
+  const common=k==='blend'?shared:shared.filter(t=>k==='bridge'?'OS'.includes(t[0]):t[0]===({act:'O',room:'S',program:'P'}[k]||'R'));
   const cell=(u,a)=>part(u,a).map(t=>shared.includes(t)?'<strong>'+tag(t)+'</strong>':tag(t)).join(' · ')||'근거 부족';
   return `<div class="peerSummary"><div class="peerWork"><button data-peergo="${d.uid}">${esc(d.title)}</button><span>${Math.round(score*100)}점</span></div><div class="peerMeta">${esc(S[d.source])} · ${d.year}　${esc(d.author)}</div></div>
-  <p>연결 근거　<strong>${label(common)}</strong>${k==='diverge'?' · 서로 다른 조작':k==='bridge'?' · 서로 다른 프로그램':''}</p>
-  <div class="peerProof axProof"><div><span>설명문 추정</span><span>기준작</span><span>비교작</span></div>${axes.map(a=>`<div><b>${names[a]}</b><span>${cell(root.uid,a)}</span><span>${cell(d.uid,a)}</span></div>`).join('')}</div>
+  ${comparisonNotes(root,d,common)}
+  <details class="matchEvidence"><summary>분류 근거 보기</summary><div class="peerProof axProof"><div><span>설명문 추정</span><span>기준작</span><span>비교작</span></div>${axes.map(a=>`<div><b>${names[a]}</b><span>${cell(root.uid,a)}</span><span>${cell(d.uid,a)}</span></div>`).join('')}</div></details>
   <button class="peerVisit" data-peergo="${d.uid}">이 작품을 기준으로 보기</button>　<button class="peerVisit" data-axcombo="${axes.map(a=>shared.find(t=>t[0]===a)).filter(Boolean).join(',')}">공통 항목 탐색</button>`
  }
  const pct=(x,n)=>n?(100*x/n).toFixed(1)+'%':'—',num=x=>x.toLocaleString('ko-KR');

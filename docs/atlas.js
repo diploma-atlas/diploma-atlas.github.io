@@ -126,7 +126,7 @@ function mountWelcome(){
   if(!reduce&&!direct)await Promise.allSettled(dialog.getAnimations().map(a=>a.finished));
   dialog.close();dialog.classList.remove('leaving');
   if(next==='tour')startCinema(true,true);
-  else if(next==='personal')go('personal');
+  else if(['discover','personal','list'].includes(next))go(next);
   else{cv.focus({preventScroll:true});resumeLanding()}
  }
  dialog.onclick=e=>{const next=e.target.closest('[data-start]')?.dataset.start;if(next)chooseStart(next)};
@@ -1378,7 +1378,7 @@ function previewURL(r){
  }
  return url
 }
-function showPreview(host,r,asButton=false){
+function showPreview(host,r,asButton=false,localOnly=false){
  if(!r?.cover||r.source==='target')return;
  const item=document.createElement(asButton?'button':'span'),photo=new Image();
  item.dataset.preview=r.uid;
@@ -1396,7 +1396,7 @@ function showPreview(host,r,asButton=false){
  photo.onload=()=>item.classList.add('loaded');
  photo.onerror=()=>{
   if(!current())return;
-  if(photo.src.startsWith('blob:')){photo.src=r.cover;return}
+  if(!localOnly&&photo.src.startsWith('blob:')){photo.src=r.cover;return}
   item.remove()
  };
  const url=previewURL(r);
@@ -1406,9 +1406,9 @@ function showPreview(host,r,asButton=false){
  if(previewTask&&!previewBytes)previewTask.then(()=>{
   if(!current()||photo.naturalWidth)return;
   const local=previewURL(r);
-  if(local)photo.src=local
- });
- setTimeout(remote,navigator.connection?.saveData?420:180)
+  if(local)photo.src=local;else if(localOnly)item.remove()
+ });else if(localOnly)item.remove();
+ if(!localOnly)setTimeout(remote,navigator.connection?.saveData?420:180)
 }
 // A single floating image for result lists. The modal search dialog has its
 // own top layer, so previews of search hits must be mounted inside it.
@@ -1594,7 +1594,7 @@ function startMap(){
  id('loading').hidden=true;begin5();size();boot=false;filtered('boot');new ResizeObserver(size).observe(field);
  if(reduce)requestAnimationFrame(()=>requestAnimationFrame(finishIntro));
 }
-function reset(){libraryView='';compareFocus=netFocus='';focusArea='';focus3=null;lock=null;listQuery='';f=defaults();stop();combo='';filtered();mode=='xy'?reset3():zoomTo(1)}
+function reset(){referenceFilter='';libraryView='';compareFocus=netFocus='';focusArea='';focus3=null;lock=null;listQuery='';f=defaults();stop();combo='';filtered();mode=='xy'?reset3():zoomTo(1)}
 function openMap(){returnMap()}
 document.addEventListener('change',e=>{let d=e.target.dataset;if(d.select&&tab!='trend'){stop();setFilter(d.select,e.target.value)}if(d.axis){halt3(0);cam=rad3();let j=axes.indexOf(e.target.value);if(j>=0)axes[j]=axes[d.axis];axes[d.axis]=e.target.value;layout('axis')}});
 document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b||!zoom)return;let d=b.dataset;
@@ -2014,9 +2014,24 @@ function showPeers(r,lens,history=[]){
  if(!enabled.some(([v])=>v===lens))lens=enabled[0][0];
  peer={r,lens,history,enabled,pick:0};
  const board=document.createElement('div');board.id='peerBoard';
- board.innerHTML='<div class="peerIntro"><h3>건축적 근접성</h3><button class="peerBack" '+(history.length?'':'hidden')+'>이전 기준작</button></div><div class="peerChoices" role="group" aria-label="건축적 근접성 비교 기준">'+roleSwitch('peer')+join(peerAxes,([v,title])=>'<button data-lenspeer="'+v+'" '+(enabled.some(e=>e[0]===v)?'':'disabled title="기준작에 해당 분류의 근거가 없습니다"')+'>'+title+'</button>')+'</div><div class="peerScope"></div><div class="peerPlot"></div><div class="peerMatch"></div><details class="peerHow"><summary>근접도 읽는 법</summary>'+roleExplanation+roleProximity+'<p>분류 자료가 있는 10,793작품에서 기준작과 같은 작품을 빼고, 선택한 항목을 하나 이상 공유한 작품을 찾습니다.</p><p>기본 점수는 작품이 공유하는 표현의 가중치 합을 양쪽 표현의 합집합 가중치로 나눈 값입니다. 가중치는 1 + ln(10,794 ÷ (1 + 해당 작품 수))이며 드물게 나오는 표현에 더 큰 값을 줍니다. 계산은 선택한 기준에 속한 표현으로 한정됩니다.</p><p>동점은 공통 항목 수, 대범주 자카드 유사도, 기록 고유키 순으로 정렬합니다. 100점도 한 가지 표현만 같을 수 있습니다. 설계의 우열과 실제 평면의 유사성은 평가하지 않습니다.</p><p>지도와 별개로 중앙은 기준작, 중심에 가까울수록 높은 근접도입니다. 각도에는 의미가 없습니다. 희미한 점은 나머지 후보입니다. 밝은 별이나 제목을 선택해 두 작품의 근거를 확인하세요.</p></details>';
+ board.innerHTML='<div class="peerIntro"><h3>닮은 작품 찾기</h3><button class="peerBack" '+(history.length?'':'hidden')+'>이전 기준작</button></div><div class="peerChoices" role="group" aria-label="건축적 근접성 비교 기준">'+roleSwitch('peer')+join(peerAxes,([v,title])=>'<button data-lenspeer="'+v+'" '+(enabled.some(e=>e[0]===v)?'':'disabled title="기준작에 해당 분류의 근거가 없습니다"')+'>'+title+'</button>')+'</div><div class="peerScope"></div><div class="peerPlot"></div><div class="peerMatch"></div><details class="peerHow"><summary>비교 기준 읽는 법</summary>'+roleExplanation+roleProximity+'<p>분류 자료가 있는 10,793작품에서 기준작과 같은 작품을 빼고, 선택한 항목을 하나 이상 공유한 작품을 찾습니다.</p><p>기본 점수는 작품이 공유하는 표현의 가중치 합을 양쪽 표현의 합집합 가중치로 나눈 값입니다. 가중치는 1 + ln(10,794 ÷ (1 + 해당 작품 수))이며 드물게 나오는 표현에 더 큰 값을 줍니다. 계산은 선택한 기준에 속한 표현으로 한정됩니다.</p><p>동점은 공통 항목 수, 대범주 자카드 유사도, 기록 고유키 순으로 정렬합니다. 100점도 한 가지 표현만 같을 수 있습니다. 설계의 우열과 실제 평면의 유사성은 평가하지 않습니다.</p><p>지도와 별개로 중앙은 기준작, 중심에 가까울수록 높은 근접도입니다. 각도에는 의미가 없습니다. 희미한 점은 나머지 후보입니다. 밝은 별이나 제목을 선택해 두 작품의 근거를 확인하세요.</p></details>';
  const choices=board.querySelector('.peerChoices');
- if(fresh.length)choices.insertAdjacentHTML('beforebegin','<div class="peerChoices axLenses" role="group" aria-label="네 축으로 비교">'+join(Object.entries(Four.lenses),([v,[title]])=>'<button data-lenspeer="'+v+'" '+(Four.valid(r.uid,v)?'':'disabled title="분류 근거 부족"')+'>'+title+'</button>')+(original.length?'<button data-lenspeer="'+original[0][0]+'">기존 기준</button>':'')+'</div>');
+ const ctrl=document.createElement('div');
+ ctrl.className='peerChoices axLenses';
+ ctrl.setAttribute('role','group');ctrl.setAttribute('aria-label','비교 기준');
+ const prompts={blend:'종합',ask:'문제의식',act:'설계 방법',room:'공간 구성',program:'프로그램'};
+ const primary=fresh.length?Object.keys(prompts):original.map(([v])=>v);
+ const secondary=enabled.filter(([k])=>!primary.includes(k));
+ ctrl.innerHTML=join(primary,k=>'<button data-lenspeer="'+k+'" '+(enabled.some(([v])=>v===k)?'':'disabled title="기준작의 분류 근거가 부족합니다"')+'>'+(prompts[k]||routeName(k))+'</button>')+
+ '<button data-family="drawing">도면</button><button data-family="visual">이미지</button>';
+ choices.before(ctrl);
+ choices.classList.add('fineTune');
+ choices.innerHTML=roleSwitch('peer')+(secondary.length?'<select aria-label="기타 비교 기준"><option value="">다른 기준</option>'+join(secondary,([k])=>choose(k,(Four.lens(k)?'':'세부 분류 · ')+routeName(k),lens))+'</select>':'');
+ const advanced=choices.querySelector('select');
+ if(advanced)advanced.onchange=()=>setReferenceLens(advanced.value||enabled[0][0]);
+ const links=document.createElement('div');links.className='peerExtra';
+ links.innerHTML=(r.codes?'<button data-dc="orbit" data-arg="'+r.uid+'">별자리로 탐색</button>':'')+(r.codes||peerTags(r).length?'<button data-lineage="'+r.uid+'">연도별 공통 담론 탐색</button>':'');
+ board.append(links);
  board.querySelector('.peerHow').insertAdjacentHTML('afterend','<details class="axHow peerHow"></details>');
  id('drawer').classList.add('withPeers');
  const holder=id('peerSlot');
@@ -2027,9 +2042,9 @@ function showPeers(r,lens,history=[]){
  relocate();
  board.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!peer)return;
-  if(b.dataset.lenspeer){if(peer.lens!==b.dataset.lenspeer){peer.lens=b.dataset.lenspeer;renderPeers()}return}
-  if(b.classList.contains('peerBack')){const prev=peer.history.at(-1);if(prev)details(prev.r,prev.lens,peer.history.slice(0,-1));return}
-  if(b.dataset.peergo){details(by[b.dataset.peergo],peer.lens,[...peer.history,{r:peer.r,lens:peer.lens}].slice(-24));return}
+  if(b.dataset.lenspeer){setReferenceLens(b.dataset.lenspeer);return}
+  if(b.classList.contains('peerBack')){const prev=peer.history.at(-1);if(prev)openReference(prev.r,prev.lens,prev.with,peer.history.slice(0,-1));return}
+  if(b.dataset.peergo){openReference(by[b.dataset.peergo],peer.lens,null,[...peer.history,{r:peer.r,lens:peer.lens,with:b.dataset.peergo}].slice(-24));return}
   if(b.dataset.peerpick!=null){const i=+b.dataset.peerpick;peer.fixed=peer.fixed===i?null:i;selectPeer(i)}
  });
  board.addEventListener('focusin',e=>{if(e.target.dataset.peerpick!=null)selectPeer(+e.target.dataset.peerpick)});
@@ -2044,15 +2059,18 @@ function showPeers(r,lens,history=[]){
 function renderPeers(){
  const {r,lens}=peer,board=id('peerBoard');
  const four=Four.lens(lens);
- board.querySelector('.peerChoices:not(.axLenses)').hidden=four;
+ board.querySelector('.fineTune').hidden=false;
+ const menu=board.querySelector('.fineTune select');
+ if(menu)menu.value=[...menu.options].some(o=>o.value===lens)?lens:'';
+ board.querySelector('.fineTune').classList.toggle('byAxis',four);
  board.querySelector('.peerHow').hidden=four;
  const guide4=board.querySelector('.axHow');guide4.hidden=!four;
- if(four)guide4.innerHTML='<summary>근접도 읽는 법</summary>'+Four.explain(lens);
+ if(four)guide4.innerHTML='<summary>비교 기준 읽는 법</summary>'+Four.explain(lens);
  board.querySelector('.roleSwitch').outerHTML=roleSwitch('peer');
  Object.assign(peer,scorePeers(r,lens));peer.pick=-1;peer.fixed=null;
  for(const b of board.querySelectorAll('[data-lenspeer]'))b.setAttribute('aria-pressed',String(b.dataset.lenspeer===lens));
  const {top,results,basis}=peer,reason=!peerTags(r).length?'세부 분류가 없어 대범주로 비교합니다. ':'';
- board.querySelector('.peerScope').textContent=(four?Four.lenses[lens][1]:reason+(lens==='base'?'대범주':'세부 분류')+' '+basis.length+'개 기준')+' · 후보 '+fmt(results.length)+'작품 중 '+top.length+'작품';
+ board.querySelector('.peerScope').textContent=(four?(lens==='blend'?'설명문의 네 가지 설계 특징을 종합합니다':Four.lenses[lens][1]):reason+(lens==='base'?'대범주':'세부 분류')+' '+basis.length+'개 기준')+' · 후보 '+fmt(results.length)+'작품 중 '+top.length+'작품';
  const guide=document.createElement('span');guide.className='peerGuide';
  guide.textContent='중앙에 가까울수록 근접도가 높습니다. '+(basis.length===1?'한 항목만 비교합니다.':'별이나 제목을 누르면 선택이 고정됩니다.');
  board.querySelector('.peerScope').append(guide);
@@ -2068,14 +2086,18 @@ function selectPeer(i){
  for(const line of id('peerBoard').querySelectorAll('[data-peerline]'))line.classList.toggle('bright',+line.dataset.peerline===i);
  if(Four.lens(peer.lens)){
   section.innerHTML=Four.match(root,peer.top[i],peer.lens);
-  showPreview(section.querySelector('.peerSummary'),d,true);return
+  section.insertAdjacentHTML('beforeend',comparisonActions(d));
+ Discover.sync();
+ showPreview(section.querySelector('.peerSummary'),d,true);return
  }
  const terms=(t,r)=>(t.length===1?r.evidence?.[t]:r.subtags?.[t])?.slice(0,2).join(' · ')||'';
  const diff=(a,b)=>a.filter(t=>!b.includes(t)).map(peerName).join(' · ')||'없음';
- section.innerHTML='<div class="peerSummary"><div class="peerWork"><button data-peergo="'+d.uid+'">'+esc(d.title)+'</button><span>'+Math.round(score*100)+'점</span></div><div class="peerMeta">'+esc(S[d.source])+' · '+d.year+'　'+esc(d.author)+'</div></div><div class="peerProof"><div><span>공통 '+shared.length+'개</span><span>기준작</span><span>비교작</span></div>'+
+ section.innerHTML='<div class="peerSummary"><div class="peerWork"><button data-peergo="'+d.uid+'">'+esc(d.title)+'</button><span>'+Math.round(score*100)+'점</span></div><div class="peerMeta">'+esc(S[d.source])+' · '+d.year+'　'+esc(d.author)+'</div></div><div class="peerProof"><div><span>닮은점 '+shared.length+'개</span><span>기준작</span><span>비교작</span></div>'+
  join(shared,t=>'<div><b style="color:'+T[t[0]][2]+'">'+peerName(t)+'</b><span>'+esc(terms(t,root))+roleStrength(root,t)+'</span><span>'+esc(terms(t,d))+roleStrength(d,t)+'</span></div>')+
- '</div><p>기준작에만　'+esc(diff(peer.basis,tags))+'<br>비교작에만　'+esc(diff(tags,peer.basis))+'</p>'+
+ '</div><p>다른점<br>기준작에만　'+esc(diff(peer.basis,tags))+'<br>비교작에만　'+esc(diff(tags,peer.basis))+'</p>'+
  '<button class="peerVisit" data-peergo="'+d.uid+'">이 작품을 기준으로 보기</button>'
+ section.insertAdjacentHTML('beforeend',comparisonActions(d));
+ Discover.sync();
  showPreview(section.querySelector('.peerSummary'),d,true)
 }
 
@@ -3238,12 +3260,293 @@ function drawer(name,s){removePeers();
  stop();cleanHover();id('finder').close();if(id('drawer').hidden)openFocus=document.activeElement;for(let el of document.querySelectorAll('header,main'))el.inert=true;html('drawerTitle',name);pulse(id('detail'));html('detail',s);id('drawer').hidden=id('shade').hidden=false;id('detail').scrollTop=0;document.body.style.overflow='hidden';id('close').focus({preventScroll:true})
 }
 const infoRow=(a,b)=>b?'<div class="row"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>':'',toWork=r=>r.codes?'<button class="primary" data-focus="'+r.uid+'">지도에서 보기</button>':'',sourceLink=r=>/^https?:/.test(r.url)?link(r.url,r.archiveUrl?'학교 행사 안내':'기관 원문 보기'):'';
+// Static image neighbours. The browser never loads the encoder or uploads drawings.
+let imageIndex;
+function getImageIndex(){
+ if(!imageIndex)imageIndex=fetch('./study-views.bin').then(async response=>{
+  if(!response.ok)throw Error('Image index unavailable');
+  const raw=await response.arrayBuffer(),v=new DataView(raw),count=v.getUint32(4,true);
+  if(v.getUint32(0)!==0x44564131||raw.byteLength!==8+64*count)throw Error('Invalid image index');
+  const offsets=new Map(),keys=[''];
+  for(let i=0;i<count;i++){
+   const u=v.getUint32(8+4*i,true).toString(16).padStart(8,'0');
+   offsets.set(u,8+4*count+60*i);keys.push(u)
+  }
+  return u=>offsets.has(u)?[0,1,2].map(j=>{
+   const base=offsets.get(u)+20*j;
+   return Array.from({length:10},(_,k)=>by[keys[v.getUint16(base+2*k,true)]]).filter(Boolean)
+  }):null
+ }).catch(err=>{imageIndex=null;throw err});
+ return imageIndex
+}
+const drawingLabels=['종합','배치도','평면도','단면도','입면도','축측도'];
+let drawingIndex;
+function getDrawingIndex(){
+ if(!drawingIndex)drawingIndex=fetch('./drawing-neighbors.json').then(async response=>{
+  if(!response.ok)throw Error('Drawing index unavailable');
+  const data=await response.json();
+  if(data.modes?.join()!=='overall,site,plan,section,elevation,axon'||!data.rows||!Array.isArray(data.evidence))throw Error('Invalid drawing index');
+  return data
+ }).catch(err=>{drawingIndex=null;throw err});
+ return drawingIndex
+}
+function drawingLink(record,kind){
+ if(!record)return '';
+ const [type,source,page]=record;
+ if(!drawingLabels[type]||!/^https:\/\//i.test(source))return '';
+ const url=page>0?source.split('#')[0]+'#page='+Number(page):source;
+ const label=drawingLabels[type]+' 원문'+(page>0?' '+Number(page)+'쪽':'');
+ return '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(kind+' · '+label+' (새 창)')+'">'+esc(label)+'</a>'
+}
+function enlargeDrawings(body,images,kind){
+ const dialog=document.createElement('dialog');
+ dialog.className='drawingCompare';dialog.setAttribute('aria-label',kind+' 비교');
+ dialog.innerHTML='<header><strong></strong><button type="button" autofocus>닫기</button></header><div></div>';
+ dialog.querySelector('strong').textContent=kind+' 비교';
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();dialog.close()}};
+ dialog.onclose=()=>dialog.remove();
+ body.querySelectorAll('.viewOriginal,.viewCandidate').forEach((side,i)=>{
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption');
+  caption.textContent=side.querySelector('strong').textContent;
+  const source=side.querySelector('.viewSource a').cloneNode(true);
+  source.textContent='원문 열기';caption.append(source);
+  const frame=document.createElement('div'),img=images[i].cloneNode();
+  img.className='';frame.append(img);
+  figure.append(caption,frame);dialog.lastElementChild.append(figure)
+ });
+ document.body.append(dialog);dialog.showModal()
+}
+// Keep the local covers in place until both original drawings are ready.
+function bindDrawingPair(body,hit){
+ const basis=body.querySelector('.viewBasis'),note=basis.querySelector('small');
+ const records=[hit.original,hit.candidate];
+ if(!records.every(e=>e?.[2]===0&&/^https:\/\//i.test(e[1])))return;
+ const button=document.createElement('button');
+ button.type='button';button.textContent='도면 보기';button.className='viewToggle';button.setAttribute('aria-pressed','false');
+ button.title='기관에서 두 도면을 불러옵니다';
+ basis.querySelector('div').prepend(button);
+ button.onclick=async()=>{
+  if(button.getAttribute('aria-pressed')==='true'){
+   body.querySelectorAll('.viewDrawing').forEach(img=>img.remove());
+   basis.querySelector('.viewLarge')?.remove();
+   button.setAttribute('aria-pressed','false');button.textContent='도면 보기';button.title='기관에서 두 도면을 불러옵니다';
+   note.textContent='미리보기는 작품 대표 이미지입니다.';
+   return
+  }
+  button.disabled=true;note.textContent='기관에서 두 도면을 불러오는 중입니다.';
+  const images=records.map(([type,url],i)=>{
+   const img=new Image();
+   img.className='viewDrawing';img.referrerPolicy='no-referrer';
+   img.alt=(i?'비교작':'기준작')+' '+drawingLabels[type];img.src=url;
+   return img
+  });
+  let timer;
+  try{
+   const timeout=new Promise((_,reject)=>timer=setTimeout(reject,15000));
+   await Promise.race([Promise.all(images.map(img=>img.decode())),timeout]);
+   // Switching the work, mode or result replaces this particular button.
+   if(!button.isConnected)return;
+   body.querySelectorAll('.viewPlate').forEach((plate,i)=>plate.append(images[i]));
+   button.setAttribute('aria-pressed','true');button.textContent='대표 이미지';button.title='대표 이미지로 돌아갑니다';
+   const expand=document.createElement('button');
+   expand.className='viewLarge';expand.type='button';expand.textContent='확대 비교';
+   expand.onclick=()=>enlargeDrawings(body,images,drawingLabels[records[0][0]]);
+   button.before(expand);
+   note.textContent='두 작품의 '+drawingLabels[records[0][0]]+' 원문입니다.'
+  }catch{
+   if(button.isConnected)note.textContent='도면을 불러오지 못했습니다. 원문 링크에서 확인하세요.'
+  }finally{
+   clearTimeout(timer);button.disabled=false
+  }
+ }
+}
+// One search surface. Keep the current drawing family and result on a return trip.
+function comparisonNotes(a,b,focus){
+ const x=Four.tags(a.uid),y=Four.tags(b.uid);
+ const labels=z=>esc(z.slice(0,3).map(Four.tag).join(' · '));
+ const common=focus?.length?focus:x.filter(t=>y.includes(t)).sort((p,q)=>'SOPR'.indexOf(p[0])-'SOPR'.indexOf(q[0]));
+ const only=(left,right)=>left.filter(t=>!right.includes(t)&&right.some(v=>v[0]===t[0]));
+ const l=only(x,y),r=only(y,x);
+ const different=[l.length?'기준작　'+labels(l):'',r.length?'비교작　'+labels(r):''].filter(Boolean).join('<br>');
+ return '<dl class="pairNotes"><dt>닮은점</dt><dd>'+(labels(common)||'공통 분류가 확인되지 않습니다.')+'</dd><dt>다른점</dt><dd>'+(different||'양쪽에 근거가 있는 항목에서 차이를 확인하기 어렵습니다.')+'</dd></dl>'
+}
+function comparisonActions(d){
+ return '<div class="pairActions"><button data-dc="edit" data-arg="'+d.uid+'">저장</button><button data-copy-pair>비교 링크 복사</button></div>'
+}
+function focusReference(){
+ const board=id('peerBoard')||$('#detail .viewSearch');
+ if(!board)return;
+ if(board.matches('details'))board.open=true;
+ board.tabIndex=-1;board.focus({preventScroll:true});
+ if(board.parentElement===id('drawer'))board.scrollTop=0;
+ else board.scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
+}
+function openReference(r,key='',withId='',history=[]){
+ if(!r)return;
+ const visual=/^(drawing:[0-5]|visual:[0-2])$/.test(key);
+ details(r,visual?'':key,history);
+ const panel=id('peerBoard')||$('#detail .viewSearch');
+ if(!panel)return;
+ if(visual||!peer){
+  panel.dataset.restore=withId||'';
+  panel.dataset.modeKey=visual?key:'drawing:0';
+  if(peer)panel.querySelector('[data-family="'+key.split(':')[0]+'"]').click();
+  else panel.open=true
+ }else if(withId){
+  const i=peer.top.findIndex(m=>m.d.uid===withId);
+  if(i>=0){peer.fixed=i;selectPeer(i)}
+ }
+ focusReference()
+}
+function setReferenceLens(k){
+ if(!peer)return;
+ const board=id('peerBoard');
+ board.classList.remove('showPictures');
+ board.querySelectorAll('[data-family]').forEach(b=>b.setAttribute('aria-pressed','false'));
+ board.querySelector('.viewSearch').open=false;
+ peer.lens=k;renderPeers()
+}
+function pairKey(board){
+ return board.classList.contains('showPictures')||!peer?board.dataset.modeKey:peer.lens
+}
+function pairUid(board){
+ return board.classList.contains('showPictures')||!peer?board.dataset.selected:peer.top[peer.pick]?.d.uid
+}
+function attachImageSearch(record){
+ const heading=$('#detail .workHeading');
+ const r=record.main?record:all.find(d=>d.id===record.id&&d.main);
+ if(!heading||!r){if(id('peerJump'))id('peerJump').hidden=true;return}
+ const shell=document.createElement('details');
+ shell.className='viewSearch';
+ shell.innerHTML='<summary>도면과 이미지로 비교</summary><div class="viewBody" aria-live="polite"></div>';
+ const board=id('peerBoard'),host=board||shell;
+ if(board){
+  board.append(shell);shell.querySelector('summary').hidden=true
+ }else heading.after(shell);
+ const body=shell.lastElementChild;
+ let loaded=false,loading=false,activate;
+ host.addEventListener('click',async e=>{
+  const btn=e.target.closest('button');if(!btn)return;
+  const fam=btn.dataset.family;
+  if(fam){
+   board.classList.add('showPictures');
+   board.querySelectorAll('[data-family],[data-lenspeer]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+   if(!host.dataset.modeKey?.startsWith(fam+':'))host.dataset.modeKey=fam+':'+(host.dataset[fam]||0);
+   shell.open=true;
+   loadResults()
+  }
+  if(btn.hasAttribute('data-next-reference')){
+   const next=by[pairUid(host)];
+   if(next)openReference(next,pairKey(host),'',[...(peer?.history||[]),{r:record,lens:pairKey(host),with:next.uid}].slice(-24))
+  }
+  if(btn.hasAttribute('data-copy-pair')){
+   const u=new URL(location.href);u.search='';u.hash='';
+   u.searchParams.set('view','work');u.searchParams.set('id',record.uid);
+   u.searchParams.set('compare',pairKey(host));u.searchParams.set('with',pairUid(host));
+   try{await navigator.clipboard.writeText(u.href);btn.textContent='복사했습니다';setTimeout(()=>btn.textContent='비교 링크 복사',1800)}
+   catch{window.prompt('비교 링크를 복사하세요.',u.href)}
+  }
+ });
+ if(!board){
+  shell.ontoggle=()=>{if(shell.open)loadResults()};
+  if(!record.codes&&record===r&&id('peerJump'))id('peerJump').textContent='도면과 이미지로 비교'
+ }
+ async function loadResults(){
+  if(loading)return;
+  if(loaded){activate();return}
+  loading=true;body.textContent='비교할 작품을 찾고 있습니다.';
+  const [drawings,images]=await Promise.allSettled([getDrawingIndex(),r.cover?getImageIndex():null]);
+  loading=false;if(!shell.isConnected)return;
+  const data=drawings.value,raw=data?.rows[r.uid]||[];
+  const groups=drawingLabels.map((_,m)=>(raw[m]||[]).map(([uid,mask,q,t])=>({
+   work:by[uid],mask,original:data.evidence[q],candidate:data.evidence[t]
+  })).filter(hit=>hit.work&&hit.work.id!==r.id));
+  const covers=images.value?.(r.uid)||[],labels=['공간 조직','건축적 조작','이미지만'];
+  const hasDrawings=groups.some(g=>g.length),hasCovers=covers.some(g=>g.length);
+  const failed=[drawings.status==='rejected'?'도면':'',images.status==='rejected'?'대표 이미지':''].filter(Boolean);
+  const notice=failed.length?failed.join('·')+' 검색을 불러오지 못했습니다. 다시 선택해 주세요.':
+   !hasDrawings?'이 작품은 같은 유형으로 비교할 도면이 부족합니다.':'';
+  loaded=!failed.length;
+  if(!hasDrawings&&!hasCovers){
+   loaded=false;body.textContent=failed.length?notice:'이 작품은 비교할 도면이나 대표 이미지가 부족합니다.';
+   return
+  }
+  function modes(name,attribute,items,titles){
+   const buttons=join(items,(g,i)=>g.length?'<button type="button" data-'+attribute+'="'+i+'">'+titles[i]+'</button>':'');
+   return buttons?'<div class="viewModes" role="group" aria-label="'+name+' 비교 기준"><span>'+name+'</span><div>'+buttons+'</div></div>':''
+  }
+  body.removeAttribute('aria-live');
+  body.innerHTML=(notice?'<div class="viewNotice">'+notice+'</div>':'')+
+   modes('도면','drawing',groups,drawingLabels)+modes('대표 이미지','visual',covers,labels)+
+   '<div class="viewPair"><div class="viewOriginal"></div><div class="viewCandidate" aria-live="polite"></div></div>'+
+   '<div class="viewBasis" aria-live="polite"></div><div class="viewStrip" role="group" aria-label="비교할 작품 선택"></div>'+
+   '<details class="viewNote"><summary>어떻게 비교하나요?</summary>'+
+   (hasDrawings?'<p>도면 유형별로 한 작품에서 최대 3장을 고릅니다. 평면도나 단면도 등 한 유형을 선택하면 이미지 특징이 가장 닮은 도면 쌍부터 보여드립니다.</p><p>종합에서는 기관마다 다른 표현 방식을 보정하고 여러 유형에서 닮은 점이 있는지 봅니다. 가장 닮은 도면 한 쌍을 중심으로 다른 유형에서도 비슷할 때 가점을 줍니다. 가까운 48작품 중 설명문에 같은 공간 조직이나 건축적 조작이 나타나면 순위를 높입니다. 원문에서 비교한 한 쌍을 확인하세요.</p><p>도면 유형은 자동 분류해 오류가 있을 수 있습니다. 비교한 유형이 모두 닮았다는 뜻은 아니며, 구조나 동선의 일치 여부는 원문에서 확인해야 합니다.</p>':'')+
+   (hasCovers?'<p>대표 이미지 검색은 작품당 한 장을 봅니다. 공간 조직과 건축적 조작은 해당 분류를 공유하는 작품에서 이미지·공간·조작·용도를 함께 비교합니다. 분류는 작품 설명과 판독 자료에 근거합니다. 이미지만 비교하면 표현 방식이 비슷한 작품도 나올 수 있습니다.</p>':'')+
+   '</details>';
+  const strip=body.querySelector('.viewStrip'),basis=body.querySelector('.viewBasis');
+  const buttons=body.querySelectorAll('[data-drawing],[data-visual]');
+  function panel(host,d,kind,localOnly){
+   host.innerHTML='<span class="viewPlate"></span><small>'+kind+' · '+esc(S[d.source])+' '+d.year+'</small><strong>'+esc(d.title)+'</strong><div class="viewSource"></div>';
+   showPreview(host.firstElementChild,d,false,localOnly);
+   return host.lastElementChild
+  }
+  function render(btn){
+   const attr=btn.hasAttribute('data-drawing')?'drawing':'visual';
+   host.dataset.modeKey=attr+':'+btn.dataset[attr];host.dataset[attr]=btn.dataset[attr];
+   const wanted=host.dataset.restore;delete host.dataset.restore;
+   if(btn.getAttribute('aria-pressed')==='true'&&!wanted)return;
+   const drawing=btn.hasAttribute('data-drawing'),m=Number(drawing?btn.dataset.drawing:btn.dataset.visual);
+   const list=drawing?groups[m]:covers[m].map(work=>({work}));
+   const original=panel(body.querySelector('.viewOriginal'),r,r===record?'기준작':'기준작 대표 기록',drawing);
+   for(const b of buttons)b.setAttribute('aria-pressed',String(b===btn));
+   function select(i){
+    const hit=list[i],d=hit.work;host.dataset.selected=d.uid;
+    body.querySelector('.viewOriginal .viewDrawing')?.remove();
+    const candidate=panel(body.querySelector('.viewCandidate'),d,(i+1)+' / '+list.length,drawing);
+    original.innerHTML=drawingLink(hit.original,'기준작');
+    candidate.innerHTML=drawingLink(hit.candidate,'비교작');
+    const info=drawing?'비교한 도면　'+drawingLabels[hit.original[0]]:'대표 이미지 · '+labels[m];
+    basis.innerHTML='<span>'+info+'<br><small>'+(drawing?'미리보기는 작품 대표 이미지입니다.':'표현 방식이 비슷한 작품도 포함됩니다.')+'</small></span><div><button type="button" data-next-reference>이 작품을 기준으로 보기</button></div>';
+    let note=body.querySelector('.pairInfo');
+    if(!note){note=document.createElement('div');note.className='pairInfo';strip.after(note)}
+    note.innerHTML=comparisonNotes(r,d)+'<small>닮은점과 다른점은 작품 설명의 분류를 비교한 결과입니다.</small>'+comparisonActions(d);
+    Discover.sync();
+    if(drawing)bindDrawingPair(body,hit);
+    [...strip.children].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)))
+   }
+   strip.replaceChildren();
+   list.forEach(({work:d},i)=>{
+    const b=document.createElement('button');b.type='button';
+    b.setAttribute('aria-label',(i+1)+'위 '+d.title+' 비교');b.title=d.title;
+    b.dataset.rank=i+1;
+    strip.append(b);showPreview(b,d,false,drawing);b.onclick=()=>select(i)
+   });
+   select(Math.max(0,list.findIndex(hit=>hit.work.uid===wanted)))
+  }
+  for(const btn of buttons)btn.onclick=()=>render(btn);
+  activate=()=>{
+   const [family,v]=(host.dataset.modeKey||'drawing:0').split(':');
+   body.querySelectorAll('.viewModes').forEach(row=>row.hidden=!!board&&!row.querySelector('[data-'+family+']'));
+   const visible=[...buttons].filter(b=>!board||b.hasAttribute('data-'+family));
+   const mode=visible.find(b=>b.dataset[family]===v);
+   const message=body.querySelector('.modeNotice')||document.createElement('div');
+   message.className='modeNotice';body.prepend(message);
+   message.textContent=!visible.length?(family==='drawing'?'비교할 도면이 없습니다. 이미지 또는 분류 기준을 선택하세요.':'비교할 대표 이미지가 없습니다. 도면 또는 분류 기준을 선택하세요.'):!mode?'같은 기준의 자료가 없어 가능한 기준으로 표시합니다.':'';
+   for(const item of body.querySelectorAll('.viewPair,.viewBasis,.viewStrip,.pairInfo'))item.hidden=!visible.length;
+   if(visible.length)render(mode||visible[0])
+  };
+  activate()
+ }
+}
+
 function details(r,lens='',history=[]){
  if(!r)return;if(r.localDesign){go('personal');return}
  let target=r.source=='target',comparable=!!(r.codes||peerTags(r).length||Four.tags(r.uid).length);
  let members=all.filter(d=>d.id==r.id&&d.uid!=r.uid)
  drawer(r.id+'　/　'+(S[r.source])+'　'+r.year,
- coverOf(r)+'<div class="meta">'+esc(r.kind)+'</div><h2>'+esc(r.title)+'</h2><p>'+esc(r.author)+'</p>'+badges(r)+'<div class="actions">'+toWork(r)+sourceLink(r)+'<button class="secondary" data-share="'+esc(r.uid)+'">작품 링크 복사</button>'+(r.codes||peerTags(r).length?'<button class="secondary" data-lineage="'+r.uid+'">공통 담론 탐색</button>':'')+(comparable?'<button id="peerJump" class="secondary">건축적 근접성</button>':'')+'</div>'+
+ coverOf(r)+'<div class="meta">'+esc(r.kind)+'</div><h2>'+esc(r.title)+'</h2><p>'+esc(r.author)+'</p>'+badges(r)+'<div class="actions">'+toWork(r)+sourceLink(r)+'<button class="secondary" data-share="'+esc(r.uid)+'">작품 링크 복사</button><button id="peerJump" class="secondary">닮은 작품 찾기</button>'+'</div>'+
  (Boards[r.uid]?.note?'<section class="boardReading"><h3>도판 판독 · '+esc(T[Boards[r.uid].core][0])+'</h3><p>'+esc(Boards[r.uid].note)+'</p><small>AI가 수상 도판과 공개 자료를 해석했습니다. '+(Boards[r.uid].basis==='editor'?'졸업설계 여부는 편집자가 확인했습니다.':'대학 졸업전과 대조했습니다.')+'</small></section>':'')+workMedia(r)+'<div id="peerSlot"></div>'+(r.archiveUrl?'<p class="note">전시 사이트가 만료되어 현재는 개별 작품 페이지를 열 수 없습니다. 전시 당시의 자료로 분류했습니다.</p><details class="recordUrl"><summary>당시 작품 주소</summary><p>'+esc(r.archiveUrl)+'</p></details>':'')+infoRow('학교',r.school)+infoRow('과정',r.degree)+infoRow('스튜디오',r.studio)+(r.grade?'':infoRow('수상',r.award))+selectionDetails(r)+
  (members.length?'<h3>같은 작품의 다른 기록</h3>'+list(members):'')+
  branchInfo(r)+detailOfProbe(r)+'<h3>'+(target?'설계에서 읽은 단서':'분류 근거')+'</h3>'+(r.codes?join([...r.codes],k=>infoRow(T[k][0],(r.evidence[k]||[]).join(', ')))+'<div id="roleCoordinates">'+roleCoordinates(r)+'</div>':'<p>'+(Boards[r.uid]?.pending?'공개 자료를 확인했습니다. 담론 판독 전까지 지도와 담론 통계에는 포함되지 않습니다.':r.words?'대범주를 판별할 표현이 충분하지 않습니다.':'본문을 확인하지 못해 분류를 보류했습니다.')+'</p>')+
@@ -3252,8 +3555,10 @@ function details(r,lens='',history=[]){
  organizeWork(r);bindWorkMedia(r);Discover.workTools(r);
  if(comparable){
   showPeers(r,lens,history);
-  id('peerJump').onclick=()=>id('peerSlot').scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
  }
+ attachImageSearch(r);
+ id('peerJump').onclick=()=>focusReference()
+
 }
 function theme(k){
  let group=valid.filter(d=>has(d,k));
@@ -3274,6 +3579,7 @@ function focusPoint(r){
 
 
 function go(k){
+ if(k!=='list')referenceFilter='';
  const returning=k==='map'&&(tab!=='map'||surveys());
  stopDesignSky();leaveSurvey();familyWatch.disconnect();Discover.dispose();archiveObserver?.disconnect();archiveObserver=null;unthread();clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
  stop();closeDrawer();tab=k;filters(false);window.scrollTo(0,0);
@@ -3439,15 +3745,21 @@ function trend(){
  }
  html('other',intro+out)
 }
-const searchIn=(a,q)=>!q.trim()?a:a.filter(r=>[r.id,r.title,r.author,r.school,r.studio,r.year,r.award,Boards[r.uid]?.note||"",selectionText(r),...[...r.codes].map(k=>T[k].slice(0,2).join(' ')),S[r.source],matchedWords(r),...(r.subtags?Object.keys(r.subtags).map(t=>D.branches[t][0]+' '+D.branches[t][1]):[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
-let libraryView='';
+const searchIn=(a,q)=>!q.trim()?a:a.filter(r=>[r.id,r.title,r.author,r.school,r.studio,r.year,r.award,Boards[r.uid]?.note||"",selectionText(r),...Four.tags(r.uid).map(Four.tag),...[...r.codes].map(k=>T[k].slice(0,2).join(' ')),S[r.source],matchedWords(r),...(r.subtags?Object.keys(r.subtags).map(t=>D.branches[t][0]+' '+D.branches[t][1]):[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
+let libraryView='',referenceFilter='';
+function referenceFilters(){
+ const groups={R:'문제의식',O:'설계 방법',S:'공간 구성',P:'프로그램'};
+ return '<select id="referenceFilter" aria-label="설계 특징">'+choose('','모든 설계 특징',referenceFilter)+
+ join(Object.entries(groups),([letter,title])=>'<optgroup label="'+title+'">'+join(Four.keys.filter(t=>t[0]===letter),t=>choose(t,Four.tag(t),referenceFilter))+'</optgroup>')+'</select>'
+}
 function libraryMatch(r){
+ if(referenceFilter&&!Four.tags(r.uid).includes(referenceFilter))return false;
  if(!libraryView||f.source!=='GSD')return true;
  return libraryView==='new'?!!Boards[r.uid]?.added:!!Boards[r.uid]?.plates?.length
 }
 function archive(){
  if(f.source!=='GSD')libraryView='';
- html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 상명, 담론 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
+ html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론, 설계 특징 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+referenceFilters()+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
  if(new URLSearchParams(location.search).get('view')==='list'){
   const u=new URL(location.href);
   for(const k of ['pool','source'])f[k]?u.searchParams.set(k,f[k]):u.searchParams.delete(k);
@@ -3462,6 +3774,7 @@ function archive(){
    limit=50;results()
   }
  }
+ id('referenceFilter').onchange=e=>{limit=50;referenceFilter=e.target.value;results()};
  id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results()
 }
 const archiveKey='diploma-atlas.archive.layout';
@@ -4519,7 +4832,7 @@ function personalPage(){
   const lens=axes.some(([k])=>k===draft.lens)?draft.lens:axes[0][0];
   draft.lens=lens;
   const {top,results}=scorePeers(point,lens);
-  html('designActions','<div class="designButtons"><label for="designLens">비교 기준</label><select id="designLens" aria-label="건축적 근접성 기준">'+join(axes,([k,l])=>choose(k,l,lens))+'</select>'+(point.codes?'<button class="primary" id="designMap">지도에서 보기</button>':'<small>지도에 표시하려면 대범주를 선택하세요.</small>')+'</div>');
+  html('designActions','<div class="designButtons"><label for="designLens">비교 기준</label><select id="designLens" aria-label="닮은 작품 비교 기준">'+join(axes,([k,l])=>choose(k,l,lens))+'</select>'+(point.codes?'<button class="primary" id="designMap">지도에서 보기</button>':'<small>지도에 표시하려면 대범주를 선택하세요.</small>')+'</div>');
   const enriched=routeByKey.has(lens)||lens==='all'&&point.facets.length;
   const note=routeByKey.get(lens)?.[2]||(enriched?'네 축과 지도 분류를 같이 비교합니다.':'');
   const hint=!routeReady(point,'sameWay')?'담론과 건축적 조작을 하나씩 선택하면 같은 문제의 다른 해법도 볼 수 있습니다.':!routeReady(point,'changeUse')?'공간 조직과 프로그램을 하나씩 선택하면 다른 용도의 공간도 찾을 수 있습니다.':'';
@@ -4893,7 +5206,7 @@ function drawGridLabels(project,reveal,used){
 document.addEventListener('DOMContentLoaded',startAtlas,{once:true});
 function startAtlas(){
 init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(['discover','saved','taste','personal','mix'].includes(v))go(v);else if(v==='gravity'){const u=new URLSearchParams(location.search).get('id');Discover.open(u)}else if(v==='cinema')startCinema();else if(v==='intro')startCinema(true);else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
- const code=new URLSearchParams(location.search).get('id'),r=by[code]||D.rows.find(d=>d.id===code&&d.main);if(r)details(r)
+ const code=new URLSearchParams(location.search).get('id'),r=by[code]||D.rows.find(d=>d.id===code&&d.main);if(r){const pick=landing.get('compare');if(pick)openReference(r,pick,landing.get('with'));else details(r)}
 }else if(v=='branches'){const k=new URLSearchParams(location.search).get('topic');mapBranch(K.includes(k)?k:'G',true)}else if(['source','degree','probes','check'].includes(v)){sub=v;go('trend')}else if(v==='list'){const query=new URLSearchParams(location.search),pool=query.get('pool'),source=query.get('source');if(Object.hasOwn(S,source))f.source=source;if(pool&&pools.some(([k])=>k===pool))f.pool=pool;if(f.pool||f.source)filtered();listQuery=new URLSearchParams(location.search).get('q')||'';go(v)}else if(v==='xy'){const lens=new URLSearchParams(location.search).get('lens');if(Object.hasOwn(lensNames,lens))curve=lens;setMode(v)}else if(['split','net'].includes(v))showSurvey(v);else if(v==='stack')setMode(v)}).catch(e=>{id('loading').hidden=false;html('loading','데이터를 읽지 못했습니다. <a href="guide.html">지도 소개 보기</a>');console.error(e)})
 }
 

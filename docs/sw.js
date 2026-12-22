@@ -1,9 +1,9 @@
-const cacheName='diploma-atlas-14ea7d700d705a', files=["app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","tour-images.js","orbit.mp3","parallax.mp3","boards.js","discover.css","discover.js","axes-data.js","axes.js","axes.css","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin"];
+const cacheName='diploma-atlas-91808f061a738b', files=["app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","tour-images.js","orbit.mp3","parallax.mp3","boards.js","discover.css","discover.js","axes-data.js","axes.js","axes.css","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin","study-views.bin"];
 const base=self.registration.scope;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cacheName);
  await Promise.all(files.map(async f=>{
-  if(f==='previews.bin'&&self.navigator.connection?.saveData)return;
+  if((f==='previews.bin'||f==='study-views.bin')&&self.navigator.connection?.saveData)return;
   const key=new URL(f,base);
   let res=await fetch(f==='index.html'?base:key,{cache:f==='previews.bin'?'default':'reload'});
   if(res.redirected&&res.url.startsWith(base))res=await fetch(res.url,{cache:'reload',redirect:'error'});
@@ -21,6 +21,20 @@ self.addEventListener('fetch',e=>{
  if(r.method!=='GET'||!u.href.startsWith(base))return;
  let file=u.pathname.slice(new URL(base).pathname.length)||'index.html';
  
+ // The large drawing index is optional. Cache it only after a search.
+ if(file==='drawing-neighbors.json'){
+  e.respondWith((async()=>{
+   const cache=await caches.open(cacheName);
+   const hit=await cache.match(r);
+   if(hit)return hit;
+   const response=await fetch(r,{cache:'no-cache'});
+   if(response.ok && !response.redirected && !self.navigator.connection?.saveData){
+    try{await cache.put(r,response.clone())}catch{}
+   }
+   return response
+  })());
+  return
+ }
  if(!files.includes(file))return;
  e.respondWith((async()=>{
   const cache=await caches.open(cacheName);
