@@ -2441,11 +2441,12 @@ const ReelAudio=(()=>{
 })();
 
 function mountCinema(){
- id('quick').insertAdjacentHTML('beforeend','<button id="showFilm" aria-label="시네마틱 모드" title="시네마틱 모드"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path fill="currentColor" stroke="none" d="M10 9l5 3-5 3z"/></svg></i><span>시네마틱</span></button>');
+ id('quick').insertAdjacentHTML('beforeend','<button id="showFilm" aria-label="시네마틱 모드" title="시네마틱 모드"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path fill="currentColor" stroke="none" d="M10 9l5 3-5 3z"/></svg></i><span>시네마틱</span></button><button id="showIntro" aria-label="소개 영상 다시 보기" title="소개 영상 다시 보기"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v5h5M4.5 9a8.5 8.5 0 1 1-.3 5.7"/><path fill="currentColor" stroke="none" d="M10 9l5 3-5 3z"/></svg></i><span>소개 영상</span></button>');
  const dlg=document.createElement('dialog');dlg.id='cinema';dlg.setAttribute('aria-label','시네마틱 모드');
  dlg.innerHTML='<canvas id="filmSky" aria-hidden="true"></canvas><div class="filmTop"><span>Diploma Atlas</span><select id="filmTopic" aria-label="연도별 변화에서 볼 담론" title="연도별 변화에서 볼 담론">'+join(K,k=>choose(k,T[k][0],'A'))+'</select><button id="reelSkip" hidden>건너뛰기</button><button id="filmFull" title="전체 화면" aria-label="전체 화면">'+icon('fit')+'</button><button id="filmExit" aria-label="시네마틱 모드 닫기" title="닫기">'+icon('close')+'</button></div><div id="filmFullNote" hidden role="status"></div><div id="tourStage" hidden></div><div id="filmCopy"></div><div class="filmFoot"><div id="filmCuts"></div><div class="filmBar"><button id="filmToggle"></button><button id="filmSound" hidden></button><time id="filmClock"></time><input type="range" aria-label="시네마틱 재생 위치" id="filmSeek" min="0" max="'+runTime+'" step=".1" value="0"><time id="filmDuration"></time><button id="filmSpeed">1×</button><button id="filmColors" aria-pressed="true" title="작품을 기관별 색으로 표시">기관색</button><button id="filmLoop" aria-label="반복 재생" aria-pressed="false">반복</button></div></div>';
  document.body.append(dlg);
  id('showFilm').onclick=()=>startCinema();
+ id('showIntro').onclick=()=>startCinema(true);
  id('tourStage').onclick=e=>{
   const dest=e.target.closest('[data-arrive]')?.dataset.arrive;
   if(!film?.tour||!dest)return;
@@ -3866,9 +3867,18 @@ function startDesignSky(){
  if(!best.length)return;
  const panel=document.createElement('figure');
  panel.id='designSky';
- panel.innerHTML='<canvas aria-hidden="true"></canvas><figcaption><div>폐교를 주민 도서관으로<small>설계 예시와 닮은 '+best.length+'작품</small></div><button type="button" data-motion></button></figcaption>';
+ const featured=best.filter(m=>m.d.cover).slice(0,3);
+ panel.innerHTML='<canvas aria-hidden="true"></canvas><figcaption><div><h2>'+esc(example.title)+'</h2><small>설계 예시와 닮은 '+best.length+'작품</small></div><button type="button" data-motion></button></figcaption>'+
+  '<div class="skyWorks">'+join(featured,({d})=>'<button data-work="'+d.uid+'" title="'+esc(d.title)+'"><span class="skyPlate"></span><span class="skyName">'+esc(d.title)+'</span><small>'+esc(S[d.source])+' · '+d.year+'</small></button>')+'</div>';
  id('designResult').prepend(panel);
- const canvas=panel.querySelector('canvas'),g=canvas.getContext('2d'),btn=panel.querySelector('button');
+ const canvas=panel.querySelector('canvas'),g=canvas.getContext('2d'),btn=panel.querySelector('[data-motion]');
+ let highlighted=-1;
+ for(const link of panel.querySelectorAll('[data-work]')){
+  const i=best.findIndex(m=>m.d.uid===link.dataset.work);
+  showPreview(link.querySelector('.skyPlate'),best[i].d);
+  link.onmouseenter=link.onfocus=()=>{highlighted=i;paintSky()};
+  link.onmouseleave=link.onblur=()=>{highlighted=-1;paintSky()}
+ }
  const center=designPCA(example.codes);
  const location3=p=>p.map((n,i)=>n-center[i]);
  const sky=all.filter(r=>r.main&&r.pc&&r.spark>.75).map(r=>({
@@ -3876,7 +3886,7 @@ function startDesignSky(){
  }));
  const neighbours=best.map(({d})=>location3(rolePC(d)));
  const radius=Math.max(1,...neighbours.map(v=>Math.hypot(...v)));
- let raf=0,playing=!reduce,seen=false,last=0,elapsed=reduce?4:0;
+ let raf=0,playing=!reduce,reveal=!reduce,seen=false,last=0,elapsed=reduce?4:0;
  function paintSky(){
   const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
   if(!w||!h)return;
@@ -3897,11 +3907,13 @@ function startDesignSky(){
    g.globalAlpha=clamp3((.22+a*.7)*boundary*z);
    g.drawImage(m.sprite,x-r,y-r,2*r,2*r)
   }
-  g.strokeStyle='#d9e2f7';g.lineWidth=.78;
   neighbours.forEach((p,i)=>{
-   const [x,y]=position(p),k=d3.easeCubicOut(clamp3((elapsed-.058*i)/1.04));
-   g.globalAlpha=.74*k;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(x-cx)*k,cy+(y-cy)*k);g.stroke();
-   g.globalAlpha=k;g.drawImage(glyph('#fffefa',true),x-10,y-10,20,20)
+   const [x,y]=position(p),k=reveal?d3.easeCubicOut(clamp3((elapsed-.058*i)/1.04)):1;
+   const active=i===highlighted;
+   g.strokeStyle=active?'#ff855d':'#d9e2f7';g.lineWidth=active?1.5:.78;
+   g.globalAlpha=(active?1:.74)*k;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(x-cx)*k,cy+(y-cy)*k);g.stroke();
+   g.globalAlpha=k;g.drawImage(glyph('#fffefa',true),x-10,y-10,20,20);
+   if(active){g.beginPath();g.arc(x,y,6,0,twopi);g.stroke()}
   });
   g.globalAlpha=1;g.fillStyle='#ff784d';g.strokeStyle='#ff8058';g.lineWidth=1;
   g.beginPath();g.arc(cx,cy,3.3,0,twopi);g.fill();
@@ -3922,7 +3934,7 @@ function startDesignSky(){
   if(playing&&seen&&!document.hidden)raf=requestAnimationFrame(animate);
   else paintSky()
  }
- btn.onclick=()=>{playing=!playing;update()};
+ btn.onclick=()=>{playing=!playing;reveal=false;update()};
  const sizeWatch=new ResizeObserver(paintSky),visible=new IntersectionObserver(entries=>{seen=entries[0].isIntersecting;update()});
  sizeWatch.observe(canvas);visible.observe(panel);document.addEventListener('visibilitychange',update);update();
  stopDesignSky=()=>{
@@ -3934,33 +3946,43 @@ function startDesignSky(){
 function personalPage(){
  stopDesignSky();restoreDesign();
  const draft=personalDraft;
- html('other','<div class="personal"><h1>내 설계 담론 찾기</h1><div class="designGrid"><section class="designForm">'+
- '<p>설계 설명에서 담론을 찾고, 같은 관심사를 가진 작품과 지도 위에서 연결해 보세요.</p>'+
- '<label for="designTitle">작품명 <small>선택 · 지도 표시용</small></label><input id="designTitle" maxlength="90" autocomplete="off" spellcheck="false" placeholder="내 설계">'+
- '<label for="designText">설계 설명 <small>분석에 사용합니다</small></label><textarea id="designText" maxlength="5000" rows="8" spellcheck="false" autocomplete="off" placeholder="어떤 장소에서 무엇을 바꾸고 싶은가요? 건물의 용도, 재료, 동선과 주변의 관계를 구체적으로 적어 보세요."></textarea>'+
- '<details class="designExample"><summary>어떻게 쓰면 좋을까요?</summary><p>장소와 문제, 바꿀 부분, 이용자가 무엇을 할 수 있게 되는지 두세 문장으로 적어 보세요.</p><blockquote>'+designExample+'</blockquote><button type="button" id="useExample">예시로 시작하기</button></details>'+
-  '<div class="designButtons"><button class="primary" id="analyzeDesign">담론 찾기</button><button id="saveDesign">이 기기에 저장</button><button id="clearDesign">지우기</button></div>'+
- '<p role="status" id="designNotice"></p><small>입력한 글은 서버로 보내지 않습니다. 저장하면 이 브라우저에 한 작품이 남습니다. 다시 저장하면 이전 설계를 덮어씁니다. 공용 기기에서는 사용 후 지워 주세요.</small>'+
+ html('other','<div class="personal"><div class="designGrid"><section class="designForm">'+
+ '<h1>내 설계 담론 찾기</h1><p>설계 설명을 적으면 관련 담론과 닮은 졸업작품을 찾아드립니다.</p>'+
+ '<div class="designLabel"><label for="designText">설계 설명</label><button type="button" id="useExample">예시 넣기</button></div>'+
+ '<div class="designWriting"><textarea id="designText" maxlength="5000" rows="5" spellcheck="false" autocomplete="off" placeholder="어떤 장소를 어떻게 바꾸고 싶으신가요?&#10;설계 의도를 두세 문장으로 적어 보세요."></textarea><small id="designLength"></small></div>'+
+ '<div class="designName"><label for="designTitle">작품명 <small>선택</small></label><input id="designTitle" maxlength="90" autocomplete="off" spellcheck="false" placeholder="지도에 표시할 이름"></div>'+
+ '<div class="designButtons"><button class="primary" id="analyzeDesign">담론 찾기</button><button id="saveDesign">이 기기에 저장</button><button id="clearDesign">지우기</button></div>'+
+ '<p role="status" id="designNotice"></p><small>설명은 이 기기에서만 분석하며 서버에 보내지 않습니다.</small>'+
+ '<details class="designExample"><summary>작성 팁과 분석 방법</summary><p>키워드만으로도 시작할 수 있습니다. ‘폐교, 도서관’에 어떤 공간을 남기고 누가 어떻게 쓰는지 덧붙이면 설계 의도가 더 잘 드러납니다.</p><blockquote>'+designExample+'</blockquote>'+
+ '<p>작품명은 지도에만 표시합니다. 설명에서 15개 대범주와 '+Object.keys(D.branches).length+'개 세부 분류의 어휘를 찾고 문맥 규칙을 적용합니다. 공개 작품의 의미 모델은 적용하지 않아 분류가 빠지거나 더 잡힐 수 있습니다. 분석 후 직접 수정하실 수 있습니다.</p>'+
+ '<p>대범주로 지도 위의 위치를 정하고, 세부 분류로 건축적 근접성을 계산합니다. 드물게 등장하는 공통 항목일수록 비중이 커집니다.</p>'+
+ '<p>개인 설계는 공개 지도와 통계에 포함되지 않습니다. 이 브라우저에는 한 작품만 저장되며 다시 저장하면 이전 설계를 덮어씁니다. 공용 기기에서는 사용 후 지워 주세요.</p></details>'+
  '</section><section id="designResult" aria-label="설계 분석 결과"></section></div></div>');
  const title=id('designTitle'),body=id('designText'),notice=id('designNotice');
  title.value=draft.title;body.value=draft.text;
+ function updateInputs(){
+  id('designLength').textContent=fmt(body.value.length)+' / 5,000';
+  id('clearDesign').hidden=!(draft.saved||body.value||title.value);
+  id('useExample').hidden=body.value===designExample
+ }
+ updateInputs();
  id('useExample').onclick=()=>{
   if(body.value.trim()&&!confirm('작성 중인 설명을 예시로 바꾸시겠어요? 저장된 설계는 유지됩니다.'))return;
   body.value=designExample;body.oninput();body.focus()
  };
  if(draft.saved)notice.textContent='이 브라우저에 저장된 설계가 있습니다.';
- title.oninput=()=>{draft.title=title.value;if(mine3)mine3.title=draft.title.trim()||'내 설계';notice.textContent=''};
- body.oninput=()=>{syncDesign(null);draft.text=body.value;draft.words=null;notice.textContent='';render()};
+ title.oninput=()=>{draft.title=title.value;updateInputs();if(mine3)mine3.title=draft.title.trim()||'내 설계';notice.textContent=''};
+ body.oninput=()=>{syncDesign(null);draft.text=body.value;updateInputs();draft.words=null;notice.textContent='';render()};
  function render(){
   const ready=!!draft.words;
-  id('saveDesign').disabled=!ready;
+  id('saveDesign').hidden=!ready;
   if(!ready){
    if(id('designSky'))return;
-   html('designResult','<h2>무엇을 적으면 되나요?</h2><p>작품명은 지도에 붙일 이름입니다. 분석에는 설계 설명만 사용합니다.</p><h3>키워드만 적어도 되나요?</h3><p>네. ‘폐교, 도서관, 보행로’처럼 적을 수 있습니다. 단어만으로는 배경과 설계 의도를 구분하기 어려워 일부 항목이 빠지거나 더 잡힐 수 있습니다.</p><h3>길게 쓸수록 정확한가요?</h3><p>길이보다 구체적인 행동이 중요합니다. 예를 들어 ‘폐교’에 ‘기존 교실을 보존하고 주민 도서관으로 바꿉니다’를 덧붙여 보세요. 관련 없는 배경 설명은 줄이세요.</p><details class="designEdit"><summary>분석 방법과 한계</summary><p>공개 작품에 적용한 15개 대범주와 '+Object.keys(D.branches).length+'개 세부 분류의 어휘를 찾습니다. 입력한 글은 이 기기에서 문맥 규칙으로만 분석합니다. 공개 작품의 의미 모델은 적용하지 않습니다.</p><p>대범주가 지도 위의 위치를 정합니다. 건축적 근접성은 세부 분류를 비교하며, 드물게 등장하는 공통 항목일수록 비중이 커집니다.</p><p>개인 설계는 공개 지도와 통계에 포함되지 않습니다.</p></details>');
+   html('designResult','');
    startDesignSky();return
   }
   stopDesignSky();
-  html('designResult','<h2>내 설계의 담론</h2><p>입력한 글은 이 기기에서 문맥 규칙으로만 분석합니다. 대범주로 지도 위치를 정하고, 선택한 비교 기준으로 가까운 작품을 찾습니다. 잘못 잡힌 항목은 눌러서 빼세요.</p><div id="designActions"></div><div id="chosenTags"></div>'+
+  html('designResult','<h2>내 설계의 담론</h2><p>맞지 않는 항목을 누르면 목록에서 빠지고 닮은 작품이 바뀝니다.</p><div id="designActions"></div><div id="chosenTags"></div>'+
    '<details class="designEdit"><summary>전체 분류에서 수정</summary>'+join(K,k=>'<details><summary>'+sw(k)+esc(T[k][0])+'</summary>'+join([k,...branchCodes(k)],t=>'<label><input type="checkbox" value="'+t+'" '+(draft.chosen.has(t)?'checked':'')+'>'+esc(peerName(t))+(t===k?' · 대범주':'')+'</label>')+'</details>')+'</details><div id="designMatches"></div>');
   $('.designEdit').onchange=e=>{const {checked,value}=e.target;checked?draft.chosen.add(value):draft.chosen.delete(value);notice.textContent='';refresh()};
   refresh()
@@ -3986,7 +4008,7 @@ function personalPage(){
  id('analyzeDesign').onclick=()=>{
   if(!draft.text.trim()){notice.textContent='작품명은 표시용입니다. 설계 설명에 키워드나 문장을 적어 주세요.';body.focus();return}
   draft.words=localEvidence(draft.text);draft.chosen=new Set(Object.keys(draft.words));draft.lens='all';
-  notice.textContent='대범주 '+designPoint(draft).codes.length+'개 · 세부 분류 '+peerTags(designPoint(draft)).length+'개 검출';
+  notice.textContent='대범주 '+designPoint(draft).codes.length+'개 · 세부 분류 '+peerTags(designPoint(draft)).length+'개를 찾았습니다.';
   render();
   if(innerWidth<=800)id('designResult').scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
  };

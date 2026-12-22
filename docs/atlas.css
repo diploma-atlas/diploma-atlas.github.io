@@ -794,8 +794,16 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 
 
 /* The presentation has a private clock and occupies the viewport without moving the underlying map. */
-#quick #showFilm i svg{width:18px;height:18px}
-#quick #showFilm{pointer-events:auto}
+#quick :is(#showFilm,#showIntro) i svg{width:18px;height:18px}
+#quick :is(#showFilm,#showIntro){pointer-events:auto}
+@media(min-width:801px) and (min-height:481px){
+ body.onmap #quick button{font-size:clamp(13px,1.05vw,15px);gap:6px}
+}
+@media(max-width:800px),(max-height:480px){
+ body.onmap #quick{gap:4px}
+ body.onmap #quick button{min-width:32px;min-height:32px}
+ body.onmap #quick{bottom:calc(var(--base) - 7px)}
+}
 #cinema{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:radial-gradient(ellipse 50% 70% at 65% 47%,#101622 0%,#05070b 68%,#020306 100%);color:#f5f6fa;--frame:clamp(24px,4vw,90px);--accent:#ff805e}
 #cinema::backdrop{background:#020306;backdrop-filter:none}
 #filmSky{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
@@ -828,7 +836,19 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 #filmSeek{flex:1;min-width:25px;width:100%;height:32px;appearance:none;cursor:pointer;margin:0;background:linear-gradient(90deg,var(--accent) var(--elapsed),#515967 var(--elapsed)) left center / 100% 1px no-repeat}
 #filmSeek::-webkit-slider-thumb{appearance:none;width:9px;height:9px;border-radius:50%;background:white;box-shadow:none}
 #filmSeek::-moz-range-thumb{width:9px;height:9px;border:0;border-radius:50%;background:white}
-@media(max-width:1110px){#quick #showFilm span{display:none}#quick #showFilm{gap:0}}
+@media(max-width:950px) and (min-height:481px){
+ #quick :is(#showFilm,#showIntro) i{display:none}
+ body.onmap #quick{gap:14px}
+ #quick button{font-size:13px}
+}
+@media(max-width:385px) and (min-height:481px){
+ #quick #filters{gap:0;font-size:0}
+ body.onmap #quick{gap:10px}
+}
+@media(max-height:480px){
+ #quick :is(#showFilm,#showIntro) span{display:none}
+ #quick :is(#showFilm,#showIntro){gap:0}
+}
 @media(max-width:740px) and (orientation:portrait){
  #cinema{--frame:5vw;background:radial-gradient(ellipse at 50% 55%,#0e1521,#030408 73%)}
  #cinema .filmTop{gap:8px;top:15px}
@@ -932,15 +952,31 @@ body.onmap:is(.comparing,.networking) #quick{bottom:-6px}
 .threadRail button.lit,.threadRail button:hover,#tip .peerNumber{color:#ff9476}
 .onmap nav #appGuide{display:none}
 .personal{margin:0 auto;width:min(1250px,100% - 2 * var(--pad));padding:clamp(28px,6vh,92px) 0 100px;color:#eef1fa;word-break:keep-all;overflow-wrap:anywhere}
-.personal h1{font-size:clamp(36px,4.45vw,75px);letter-spacing:-.069em;font-weight:550;margin:0 0 clamp(24px,5vh,68px)}
+.personal h1{font-size:clamp(36px,4.45vw,75px);letter-spacing:-.069em;font-weight:550;margin:0 0 16px}
 .designGrid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(36px,7vw,120px)}
 .personal h2{margin:0 0 18px;font-size:clamp(21px,1.8vw,27px);letter-spacing:-.04em;font-weight:550}
 .personal p{margin:0 0 18px;line-height:1.7;color:#c6ccdb;font-size:16px}
 .personal small{font-size:13px;line-height:1.65;color:#adb6c8}
-.designForm label{display:block;font-size:15px;margin:25px 0 9px}
-.designForm input,.designForm textarea{display:block;box-sizing:border-box;width:100%;padding:12px 14px;resize:vertical;background:#a0b9ff09;border:1px solid #c1d3f437;color:white;font:inherit;font-size:16px;line-height:1.65;border-radius:2px}
-.designForm :is(input,textarea)::placeholder{color:#929bac}
-.designForm :is(input,textarea):focus{outline:1px solid #e0e6f7}
+.designForm label{font-size:16px;font-weight:550}
+.designLabel,.designName{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.designLabel{margin:clamp(20px,4vh,40px) 0 7px;min-height:38px}
+.designForm :is(input,textarea){display:block;width:100%;color:white;font:inherit;font-size:16px;line-height:1.65;border-radius:0;background:none;border:none;outline:none}
+.designForm :is(input,textarea)::placeholder{color:#98a3b6}
+.designWriting{background:#99b8f30b;border:1px solid #b2c9ee42;transition:border-color .2s}
+.designWriting textarea{padding:16px 18px 6px;resize:vertical;min-height:125px;height:clamp(140px,20vh,233px)}
+#designLength{display:block;text-align:right;padding:3px 16px 11px;font:13px/1.4 Mono,monospace}
+.designName{padding:5px 0;margin:12px 0 25px;border-bottom:1px solid #c1d3f44d;transition:border-color .2s}
+.designName label{white-space:nowrap}
+.designName small{margin-left:4px;font-weight:400}
+.designName input{padding:8px 0;min-width:0}
+.designForm :is(.designWriting,.designName):focus-within{border-color:#ff9574}
+.designForm .designButtons{margin:0 0 14px}
+.designForm .designButtons .primary{min-width:140px}
+#clearDesign{margin-left:auto}
+#designNotice:empty{display:none}
+.designForm .designExample{margin-top:20px;padding-top:15px;border-top:1px solid #c1d3f42b}
+.designForm .designExample p{margin:12px 0;font-size:15px}
+.designForm .designExample summary:hover{color:white}
 .designButtons{display:flex;gap:18px;align-items:center;margin:20px 0 24px;flex-wrap:wrap}
 .designButtons :is(button,select){font-size:14px;color:#d7ddeb}
 .designButtons select{background:#101420;padding:10px;border:1px solid #495164}
@@ -1772,13 +1808,37 @@ body.onmap #field #volumeViews{column-gap:clamp(30px,2.4vw,44px);padding-right:2
 }
 @media(max-width:380px){#cinema:not(.tour) .filmBar #filmDuration{display:none}}
 #designSky{margin:0 0 clamp(28px,4vh,52px);color:#edf0f8}
-#designSky canvas{display:block;width:100%;height:clamp(175px,29vh,310px)}
+#designSky canvas{display:block;width:100%;height:clamp(265px,42vh,456px)}
 #designSky figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:9px;font:520 16px Pre;letter-spacing:-.04em}
 #designSky small{margin-top:4px;display:block;font-size:13px}
-#designSky button{color:#e4e9f2;display:grid;place-items:center;width:40px;height:40px}
+#designSky [data-motion]{color:#e4e9f2;display:grid;place-items:center;width:40px;height:40px}
 #designSky button:hover{color:var(--accent,#ff875e)}
 #designSky svg{width:17px;height:17px}
-@media(max-width:800px){#designSky canvas{height:clamp(174px,51vw,252px)}}@media(min-width:801px){
+#designSky h2{margin:0;font-size:clamp(19px,1.6vw,25px)}
+#designSky figcaption{padding-bottom:15px;border-bottom:1px solid #c1d3f435}
+.skyWorks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.2vw,22px);padding-top:18px}
+.skyWorks button{display:block;min-width:0;text-align:left;align-self:start;white-space:normal;font-size:14px;color:#eef2fb}
+.skyWorks .skyName,.skyWorks small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skyWorks .skyName{margin-top:8px}
+.skyPlate{display:block;aspect-ratio:1.72;background:#12161e}
+.skyPlate .workPreview{aspect-ratio:1.72}
+.skyPlate img{transition:opacity .28s}
+.skyWorks button:is(:hover,:focus-visible) .skyPlate{outline:1px solid #ff8b69;outline-offset:3px}
+@media(max-width:960px){
+ .personal h1{font-size:clamp(29px,7.6vw,39px)}
+ .designForm .designButtons .primary{min-width:0}
+ .designForm .designButtons{gap:12px}
+ .designForm .designButtons button{font-size:13px}
+}
+@media(max-width:800px){
+ .designGrid{gap:24px}
+ .designWriting textarea{padding:12px}
+ .designLabel{margin-top:15px}
+ .designForm .designExample{margin-bottom:0}
+ #designSky .skyWorks small{font-size:11px}
+ .skyPlate,.skyPlate .workPreview{aspect-ratio:1.33}
+}
+@media(max-width:800px){#designSky canvas{height:clamp(210px,69vw,315px)}}@media(min-width:801px){
  body.hasLinks #linkedWorks{position:relative;isolation:isolate}
  body.hasLinks #linkedWorks::after{content:"";pointer-events:none;position:absolute;inset:-10px -48px -10px calc(-1 * var(--pad));z-index:-1;background:linear-gradient(to right,#020408ed,rgba(2,4,8,.83) calc(100% - 54px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 12px),transparent)}
 }
