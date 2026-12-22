@@ -119,9 +119,11 @@ function mountWelcome(){
  async function chooseStart(next){
   if(!dialog.open||dialog.classList.contains('leaving'))return;
   if(!previewWelcome)try{localStorage.setItem(welcomeKey,'seen')}catch{}
-  if(next==='tour'&&!reduce)ReelAudio.prepare(true);
+  // On phones start playback in the original tap, before any animation promise.
+  const direct=next==='tour'&&ReelAudio.native;
+  if(next==='tour'&&!reduce&&!direct)ReelAudio.prepare(true);
   dialog.classList.add('leaving');
-  if(!reduce)await Promise.allSettled(dialog.getAnimations().map(a=>a.finished));
+  if(!reduce&&!direct)await Promise.allSettled(dialog.getAnimations().map(a=>a.finished));
   dialog.close();dialog.classList.remove('leaving');
   if(next==='tour')startCinema(true,true);
   else if(next==='personal')go('personal');
@@ -538,22 +540,22 @@ function drawStars(){
  let proj=three?eye3().project:null,year3=three&&switching;
  let lockedWork=focus3||lock,hot=hover?.r||lockedWork,active=three?list3:pts,drawn=new Map(),q=[],pins=[],used=[],inMotion=!!(a||fly||flatGoal||camGoal),sizeScale=clamp3(Math.sqrt(three?cam.k:tr.k),.65,2.2)
  if(stack)shelves(reveal);if(three)grid(proj,reveal)
- let fadeIn=starting||switching||a?.kind=='filter';
+ let fadeIn=starting||a?.kind=='filter';
  function place(r,data,pin,leaving=false){
  let x,y,z=0,m=1,v=r.spark;
  if(three)[x,y,z,m]=proj(data.v);else if(stack)[x,y]=stackLocation(r.mx,r.my,r.year-2021);else{x=X(r.mx);y=Y(r.my)}
  let ex=x,ey=y,opacity=1,pulse=0,prior=a?.from.get(r.uid);
  if(a){
  if(leaving){
-  opacity=prior.opacity*(1-yearMix3(t,v));pulse=prior.pulse*(1-soft);
+  opacity=prior.opacity*(1-yearMix3(t,v));
   if(opacity<=.001)return
- }else if((year3||switching&&flight)&&!pin){
-  const s=yearMix3(t,v),start=prior?.opacity||0;
-  opacity=start+(1-start)*s;
-  if(!prior||prior.leaving)pulse=Math.max(0,1-Math.abs(s-.72)*3)*(1-start)
+ }else if(switching&&!pin){
+  // Crossfade at each star's resting colour and size, including interrupted years.
+  const start=prior?.opacity||0;
+  opacity=start+(1-start)*yearMix3(t,v)
  }else if(!prior&&fadeIn){
   let delay=clamp3(v*.20+(ex/W)*.27+(ey/H)*.13,0,.6),s=clamp3((t-delay)/.4);
-  opacity=s*s*(3-2*s);pulse=Math.max(0,1-Math.abs(s-.68)*3.1)
+  opacity=s*s*(3-2*s);if(!mini)pulse=Math.max(0,1-Math.abs(s-.68)*3.1)
   if(starting){x+=.07*(1-opacity)*(cx-x);y+=.07*(1-opacity)*(cy-y)}
  }else if(!prior)opacity=soft;
  else if(prior.opacity<1)opacity=prior.opacity+(1-prior.opacity)*soft;
@@ -569,7 +571,7 @@ function drawStars(){
   }
  }
  }
- if(switching&&prior&&!pin&&!leaving&&+f.year)pulse=Math.max(0,1-Math.abs(t-(v*.31+ex/W*.22+ey/H*.12+.12))/.18);let o={x,y,z,m,r,opacity,pulse,raw:data?.raw,world:data?.v,leaving};
+ let o={x,y,z,m,r,opacity,pulse,raw:data?.raw,world:data?.v,leaving};
  if(three){
   const base=display<90?2.85:.62+1.02*v*v*v+(v>.99?.4:0);
   o.radius=leaving?prior.radius:year3&&prior?.radius!=null?prior.radius+(base-prior.radius)*soft:base
@@ -590,15 +592,18 @@ function drawStars(){
   orbitList=reuse?active:null;
   orbitPoints=reuse?[...drawn.values()]:null
  }
- const fading=a&&t<.74&&!starting&&!year3&&!(switching&&flight);
- const batch=mini&&q.length>300?starBatch(cv,dpr,q.length+(fading?a.from.size:0)):null;
- if(!batch)mobileBatch?.detach(cv);
- if(year3||switching&&flight){
+ // Size the GPU buffer after collecting both years. A transition from
+ // all years can have far more outgoing points than the destination.
+ if(switching){
   for(const [key,old] of a.from){
    if(drawn.has(key)||old.r.source=='target'||(three&&!old.world))continue;
    place(old.r,three?{v:old.world}:null,false,true)
   }
- }else if(fading){
+ }
+ const fading=a&&t<.74&&!starting&&!switching;
+ const batch=mini&&q.length>300?starBatch(cv,dpr,q.length+(fading?a.from.size:0)):null;
+ if(!batch)mobileBatch?.detach(cv);
+ if(fading){
   const fade=(1-t/.74)**2;
   for(const [key,r] of a.from){
    if(drawn.has(key)||!inside(r.x,r.y))continue;
@@ -624,19 +629,22 @@ function drawStars(){
  let {x,y,z,m,r,opacity,pulse}=item,v=r.spark,hi=false,fav=false,lit=branchHot?!!r.subtags?.[branchHot]:mark?r.codes.includes(mark):!lockedWork||r.codes===lockedWork.codes||r===lockedWork
  let c=fav?'#d8baff':hi?'#7ee5ef':pulse>.32?'#ffa37b':stack?tints[r.year-2021]:cameraColor=='source'?palette3[r.source]:mark&&lit?'#ffffff':v>.47?'#fffefa':'#cddcff'
  let rad=(three?item.radius:display<90?2.85:.62+1.02*v*v*v+(v>.99?.4:0))*sizeScale*m*(stack?.85:1)+pulse*1.5
- let intensity=(constellation&&!constellation.root.localDesign&&!constellation.set.has(r)&&hot!==r ? .115 : 1)*opacity*(branchHot&&!lit?.24:1)*clamp3(.67+v*.29+z*.18,.25,1)*(lit||hi||fav?1:.24)
+ const resting=(constellation&&!constellation.root.localDesign&&!constellation.set.has(r)&&hot!==r ? .115 : 1)*(branchHot&&!lit?.24:1)*clamp3(.67+v*.29+z*.18,.25,1)*(lit||hi||fav?1:.24)
+ // Apply opacity after the 200% brightness cap. Applying it before the
+ // cap made both years fully bright at the midpoint of the crossfade.
+ const alpha=clamp3(resting*starLight)*opacity;
  if(batch){
   const core=Math.round(Math.min(1.35,Math.max(.78,rad*.82))*dpr)/dpr;
   const shine=v>.992||pulse>.62;
-  batch.add(x,y,rad>=.88||pulse>.1?rad*4.3*lightScale:0,core,c,clamp3(intensity*starLight),shine)
+  batch.add(x,y,rad>=.88||pulse>.1?rad*4.3*lightScale:0,core,c,alpha,shine)
  }else if(mini){
   // Preserve faint stars at phone scale with a crisp, device-aligned core.
   const core=Math.max(1,Math.round(Math.min(1.35,Math.max(.78,rad*.82))*dpr));
-  ctx.globalAlpha=clamp3(intensity*starLight,0,1);
+  ctx.globalAlpha=alpha;
   ctx.fillStyle=c;
   ctx.fillRect(Math.round(x*dpr-core/2)/dpr,Math.round(y*dpr-core/2)/dpr,core/dpr,core/dpr)
  }
- if(!batch&&(!mini||rad>=.88||pulse>.1))star5(x,y,fav||hi?Math.max(2.55,rad):rad,c,intensity,v>.992||pulse>.62||fav)
+ if(!batch&&(!mini||rad>=.88||pulse>.1))star5(x,y,fav||hi?Math.max(2.55,rad):rad,c,alpha/starLight,v>.992||pulse>.62||fav)
  if(fav||hi||r===hot)circle(x,y,fav?5.1:4,null,c,.95)
  if(!item.leaving&&opacity>.42)hits.push(item)
  }
@@ -2549,17 +2557,88 @@ const BrandFilm=(()=>{
 const tourTitles=BrandFilm.titles,tourStep=BrandFilm.beat;
 const filmTime=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 // Each film has its own gapless stereo master. While audible, use its sample clock for the camera.
+function soundLabel(on,failed){
+ const b=id('filmSound');
+ if(!film){b.hidden=true;return}
+ const name=failed?'소리 다시 불러오기':on?'소리 끄기':'소리 켜기';
+ b.hidden=false;b.title=name;b.setAttribute('aria-label',name);
+ b.innerHTML=icon(on?'speaker':'silent')+(on?'':'<span>'+name+'</span>')
+}
+// Keep one native media element unlocked across seeks, loops and both films.
+// On iOS this uses the media playback route, including in embedded browsers.
+function mobileSoundtrack(){
+ const audio=new Audio();
+ audio.preload='auto';audio.hidden=true;audio.setAttribute('playsinline','');
+ document.body.append(audio);
+ let muted=false,blocked=false,failed=false,serial=0,lateSync=-1,previousType;
+ const label=()=>soundLabel(!muted&&!blocked&&!failed,failed);
+ function prepare(tour){
+  try{
+   if(!muted&&navigator.audioSession){
+    previousType??=navigator.audioSession.type;
+    navigator.audioSession.type='playback'
+   }
+  }catch{}
+  const src=tour?'./orbit.mp3':'./parallax.mp3';
+  if(audio.getAttribute('src')!==src||audio.error||failed)audio.src=src;
+  failed=blocked=false
+ }
+ function sync(s){
+  const ticket=++serial;
+  // Keep the sound clock running when muted, even on non-seekable streams.
+  audio.muted=muted;
+  if(!s?.playing||blocked||failed||document.hidden||s.time>=s.duration){audio.pause();return}
+  function reject(e){
+   if(ticket!==serial||s!==film)return;
+   blocked=true;failed=e.name!=='NotAllowedError'&&e.name!=='AbortError';
+   audio.pause();label()
+  }
+  try{
+   audio.playbackRate=s.rate;
+   if(audio.readyState&&(s.time===0||audio.seekable.length&&audio.seekable.end(0)>=s.time)&&Math.abs(audio.currentTime-s.time)>.06)audio.currentTime=s.time;
+   audio.play()?.catch(reject);
+   label()
+  }catch(e){reject(e)}
+ }
+ audio.onplaying=()=>{
+  if(!film?.playing||blocked||document.hidden){audio.pause();return}
+  // Only seek a late first download once. Some hosts cannot seek at all.
+  if(lateSync!==serial&&film.time-audio.currentTime>.25&&audio.seekable.length&&audio.seekable.end(0)>=film.time){
+   lateSync=serial;audio.currentTime=film.time
+  }
+ };
+ audio.onpause=()=>{
+  if(film?.playing&&audio.paused&&!audio.ended&&!muted&&!document.hidden){blocked=true;label()}
+ };
+ function toggle(){
+  if(!film)return;
+  muted=!muted&&!blocked&&!failed;
+  if(!muted)prepare(film.tour);
+  label();
+  if(!muted&&film.time>=film.duration)filmSwitch();
+  else sync(film)
+ }
+ function clock(s,now){
+  if(document.hidden)return s.time;
+  const available=!blocked&&!failed;
+  if(available&&audio.ended&&s.time>=s.duration-.5)return s.duration;
+  if(available&&!audio.paused&&audio.readyState>=2&&!audio.seeking&&
+     (audio.seekable.length||Math.abs(s.time-audio.currentTime)<.25))return Math.max(s.time,audio.currentTime);
+  if(available&&!s.time&&now-s.openedAt<650)return 0;
+  return s.time+(s.last?(now-s.last)*s.rate/1000:0)
+ }
+ function close(){
+  ++serial;audio.pause();
+  try{if(previousType!=null)navigator.audioSession.type=previousType}catch{}
+  previousType=undefined
+ }
+ return {native:true,prepare,toggle,label,sync,clock,close}
+}
 const ReelAudio=(()=>{
+ if(navigator.maxTouchPoints>0||innerWidth<=800||matchMedia('(pointer:coarse)').matches)return mobileSoundtrack();
  let ctx,voice,muted=false,failed=false;
  const tracks=new Map(),pending=new Set();
- function label(){
-  const b=id('filmSound');
-  if(!film){b.hidden=true;return}
-  const on=!muted&&!failed&&ctx?.state==='running';
-  const name=failed?'소리 다시 불러오기':on?'소리 끄기':'소리 켜기';
-  b.hidden=false;b.title=name;b.setAttribute('aria-label',name);
-  b.innerHTML=icon(on?'speaker':'silent')+(on?'':'<span>'+name+'</span>')
- }
+ const label=()=>soundLabel(!muted&&ctx?.state==='running'&&!failed,failed);
  function stop(){
   if(!voice)return;
   const {src,gain}=voice,now=ctx.currentTime;
