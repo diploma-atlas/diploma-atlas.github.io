@@ -170,3 +170,18 @@ html:has(#lineDesk[open]){overflow:hidden}
 .ldInput{position:static}
 @media(min-width:761px){.ldDrop canvas{max-width:min(100%,38vh);margin:auto}}
 @media(max-width:760px){.ldDrop canvas{max-width:34vh;margin:auto}.ldInput #ldHelp{font-size:13px}}
+
+.ldOutput{min-width:0}
+.ldModes{display:flex;gap:clamp(12px,2vw,31px);border-bottom:1px solid var(--hair)}
+#lineDesk .ldModes button{position:relative;font-weight:530;color:#a9b0be;padding:10px 0 13px;font-size:clamp(14px,1.25vw,20px);letter-spacing:-.045em;white-space:nowrap}
+#lineDesk .ldModes button[aria-pressed=true],#lineDesk .ldModes button:hover{color:white}
+.ldModes button:after{content:"";height:1px;background:#ff916f;position:absolute;inset:auto 0 -1px;transform:scaleX(0);transition:transform .24s ease}
+.ldModes button[aria-pressed=true]:after{transform:scaleX(1)}
+#ldScope{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;margin:-10px 0 22px;font-size:13px;color:#c4c9d3}
+#ldScope label{cursor:pointer;display:flex;align-items:center;gap:7px}
+#ldScope input[type=checkbox]{appearance:auto;accent-color:#ff936e;width:15px;height:15px;margin:0}
+#ldReason{min-height:1.5em;margin:12px 0 20px;line-height:1.6;font-size:14px;color:#b2baca;word-break:keep-all}
+#lineDesk .ldPrompt{justify-self:start;color:#ff976f;text-decoration:underline;text-underline-offset:5px;padding:10px 0}
+#ldSort[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){#ldResults article{animation:ldFade .22s ease-out both}}
+@media(max-width:760px){.ldModes{gap:clamp(10px,4vw,24px)}#ldReason{font-size:13px}#lineDesk .ldModes button{min-height:44px}}

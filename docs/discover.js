@@ -100,7 +100,7 @@ const Discover=(()=>{
     if(!n.isConnected||n.childElementCount)return;
     const img=new Image();img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';
     img.onerror=()=>{n.textContent='이미지 없음'};n.replaceChildren(img);
-    img.src=previewURL(r)||r.cover
+    img.onload=()=>sharpenCover(img,r);img.src=previewURL(r)||r.cover
    };
    if(previewBytes||!previewTask)paint();else previewTask.then(paint)
   }

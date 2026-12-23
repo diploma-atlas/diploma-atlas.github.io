@@ -21,13 +21,14 @@ const thumbnails='const TourImages='+JSON.stringify([...gallery])+';\n';
 if(process.argv.includes('--update'))writeFileSync('docs/tour-images.js',thumbnails);
 else assert(readFileSync('docs/tour-images.js','utf8')===thumbnails,'Run node check.mjs --update');
 const allowed=readFileSync('.gitignore','utf8').split('\n').filter(s=>s.startsWith('!/docs/')&&s.length>7&&!s.slice(7).includes('/')).map(s=>s.slice(7)).sort();
-assert.deepEqual(readdirSync('docs').sort(),[...allowed,'boards'].sort());
+assert.deepEqual(readdirSync('docs').sort(),[...allowed,'boards','plates'].sort());
 const hash=createHash('sha256');
 for(const f of allowed){
  const raw=readFileSync('docs/'+f);
  if(!/\.(ttf|woff2|png|bin|mp3)$/.test(f))assert(!/file:\/\/|[A-Z]:[\\/]Users[\\/]|(?:github_pat_|ghp_)[A-Za-z0-9_]{20,}|\.pdf\b/i.test(f==='drawing-neighbors.json'?raw.toString().replace(/\.pdf\b/gi,''):f==='atlas.json'?raw.toString().replace(/https:\/\/production\.aaschool\.ac\.uk\/assets\/[\w-]+\.pdf#page=\d+/g,'').replace(/https:\/\/www\.jia-(?:kanto\.org\/kanto\/wp\/wp-content\/uploads\/20\d\d\/\d\d|hok\.org\/archive\/graduation\/mg)\/[\w.-]+\.pdf(?=")/g,''):f==='guide.html'?raw.toString().replace('https://www.usi.ch/sites/default/files/storage/attachments/borse-studio-rapporto-annuale-2024-2025.pdf#page=7',''):raw.toString()),f);
  if(f.endsWith('.js'))execFileSync(process.execPath,['--check','docs/'+f]);
- if(f!=='sw.js')hash.update(f).update(raw);
+ // The optional plate directory is fetched on opening the desk and versioned per image.
+ if(f!=='sw.js'&&f!=='plates.bin')hash.update(f).update(raw);
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
@@ -274,6 +275,19 @@ assert.equal(pos,pack.length);
 assert.equal(expected.size,0,'Missing thumbnails');
 const m=JSON.parse(read('manifest.webmanifest'));
 assert(m.start_url==='./'&&m.scope==='./');
+{
+ const catalog=readFileSync('docs/plates.bin'),files=new Set(readdirSync('docs/plates'));
+ assert.equal(catalog.toString('ascii',0,4),'PLT8');
+ assert.equal((catalog.length-4)%9,0);
+ let size=0;
+ for(let p=4;p<catalog.length;p+=9){
+  const t=catalog[p],u=catalog.readUInt32LE(p+1).toString(16).padStart(8,'0'),len=catalog.readUInt32LE(p+5);
+  assert(t>=1&&t<=3&&lookup.has(u)&&len>12&&files.delete(t+u+'.webp'),u);
+  size+=len
+ }
+ assert.equal(files.size,0);assert(size<780000000);
+ console.log('High resolution drawings',(catalog.length-4)/9,size)
+}
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
 for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read('atlas.js').includes(score)&&readFileSync('docs/'+score).length>100000);
 for (const file of ['tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
@@ -283,6 +297,7 @@ execFileSync(process.execPath,['check-recommend.mjs']);
 execFileSync(process.execPath,['check-lines.cjs']);
 execFileSync(process.execPath,['check-spatial.cjs']);
 execFileSync(process.execPath,['check-fragments.cjs']);
+execFileSync(process.execPath,['check-relations.cjs']);
 const next=sw.replace(/diploma-atlas-[a-f0-9]{14}/,'diploma-atlas-'+ver);
 assert(next.includes('diploma-atlas-'+ver));
 if(process.argv.includes('--update'))writeFileSync('docs/sw.js',next);
