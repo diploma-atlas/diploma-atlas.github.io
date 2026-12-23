@@ -109,6 +109,8 @@ const DrawingRelations=(()=>{
  }
  function context(q,x,t){
   if(!q.signals||!x.signals||t===1)return 0;
+  // Cropped panels have no independent semantic vector. Use geometric evidence only.
+  if(!q.signals.some(Boolean)||!x.signals.some(Boolean))return .16+.212*(distance(q.graph,x.graph,t)??.23);
   let cue=0,embedding=0;
   const n=t===3?16:10;
   for(let i=0;i<n;i++)cue+=Math.abs(q.signals[i]-x.signals[i]);
@@ -124,14 +126,15 @@ const DrawingRelations=(()=>{
   return hit/(sum+.12*other)
  }
  function rank(pool,q,t,mode,sort,wishes,tags,fusion){
-  const structure=sort==='structure'&&mode!=='method'&&t!==1;
+  const learned=sort==='learned';
+  const structure=(learned||sort==='structure')&&mode!=='method'&&t!==1;
   if(structure)sort='all';
   const ops=wishes.filter(k=>k[0]==='O');
   const candidates=pool.map(x=>{
    const label=tags(x.u),matches=wishes.filter(k=>label.includes(k));
    const v=q&&mode!=='method'?fusion.score(q,x,t,sort):{score:0,hit:x};
    const base=q?visual(v.score,q,v.hit,t,sort,v.hit!==x)+(mode!=='method'&&['all','space'].includes(sort)?context(q,x,t):0):0;
-   const dist=structure&&q?base+DrawingStructureAPI.adjust(q,x,t):base;
+   const dist=structure&&q?(learned?DrawingStructureAPI.rerank(q,x,t,base):base+DrawingStructureAPI.adjust(q,x,t)):base;
    const semantic=method(wishes,label);
    return {u:x.u,t,kind:x.kind,flag:x.flag,region:x.region,box:v.hit.box,hit:v.hit,matches,dist,semantic,
     same:ops.some(k=>label.includes(k)),score:mode==='method'?-semantic:fusion.combine(dist,matches.length,wishes.length)}

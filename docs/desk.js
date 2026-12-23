@@ -215,7 +215,7 @@ const DrawingDesk=(()=>{
    '<div id="ldRegions" class="ldActions"></div><div class="ldActions" id="ldAdjust"></div><p id="ldHelp"></p>'+
    lenses()+'<p id="ldLensHelp"></p>'+
    '<p>이미지는 이 브라우저에서만 처리합니다. 검색 창을 닫거나 작품 상세를 열면 입력 이미지가 지워집니다.</p>'+
-   '<details><summary>어떤 특징을 보나요?</summary><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 도면은 이 기기에서 선과 여백을 분석합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
+   '<details><summary>어떤 특징을 보나요?</summary><p>평면 연결 학습과 단면 구성 학습은 도면 3,000쌍의 유사성 판정을 바탕으로 비교 기준의 비중을 조정한 실험 기능입니다. 문이나 코어의 위치, 층간 이동 경로는 선만으로 확정하기 어렵습니다. 도면 전체를 기준으로 선택하면 사용할 수 있습니다.</p><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 도면은 이 기기에서 선과 여백을 분석합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
    '<section class="ldOutput"><div class="ldModes" role="group" aria-label="검색 기준">'+[['layout','공간 구성'],['method','설계 방법'],['both','둘 다 닮은 작품']].map(([id,title])=>'<button type="button" data-mode="'+id+'" aria-pressed="'+(mode===id)+'">'+title+'</button>').join('')+'</div><p id="ldReason"></p><div class="ldLine"><h3 id="ldHeading"></h3><select id="ldSort" aria-label="비교할 특징">'+choose('all','선과 공간',sort)+choose('space','공간 특징 강조',sort)+choose('lines','기존 선 비교',sort)+keys.map((k,i)=>choose(i,k,sort)).join('')+'</select></div><div id="ldScope"><label><input type="checkbox" id="ldInclude"> <span></span></label><small></small></div><div id="ldResults" aria-live="polite"></div></section></div>';
   $('.ldModes').onclick=e=>{
    const el=e.target.closest('[data-mode]');if(!el||mode===el.dataset.mode)return;
@@ -324,6 +324,13 @@ const DrawingDesk=(()=>{
   const selector=$('#ldSort');
   selector.hidden=mode==='method';
   const canTry=type!==1&&part<0;
+  let learned=selector.querySelector('option[value="learned"]');
+  if(canTry){
+   if(!learned){learned=new Option('','learned');selector.add(learned,1)}
+   learned.textContent=type===2?'평면 연결 학습':'단면 구성 학습'
+  }else{
+   learned?.remove();if(sort==='learned')sort='all'
+  }
   let option=selector.querySelector('option[value="structure"]');
   if(canTry){
    if(!option){
@@ -357,7 +364,7 @@ const DrawingDesk=(()=>{
    const gray=source?grayscale():null,raw=gray?AtlasLines.extract(gray):null;
    if(source&&!raw){heading.textContent='선이 충분히 보이지 않습니다';results.textContent='범위를 바꾸거나 더 선명한 도면을 선택하세요.';return}
    query=ref?(ref.parts[part]||ref):raw?{vec:AtlasLines.encode(raw,pack.mean,pack.inv),shape:AtlasFusion.describe(gray,type),graph:DrawingRelations.describe(gray,type)}:null;
-   if(sort==='structure'&&query&&mode!=='method'){
+   if((sort==='structure'||sort==='learned')&&query&&mode!=='method'){
     const basic=' 기존 선과 공간 기준으로 표시합니다.';
     try{
      if(!pack.structureReady){
@@ -367,6 +374,7 @@ const DrawingDesk=(()=>{
      }
      if(source)query.structure=DrawingStructure.extract(grayscale(256),type);
      if(!query.structure?.some(Boolean))$('#ldReason').textContent='기준 도면에서 비교할 공간 특징이 뚜렷하지 않습니다.'+basic;
+     else if(sort==='learned')$('#ldReason').textContent+=(type===2?' 벽의 틈과 긴 통로, 작은 실의 밀집과 안쪽 빈 공간을 비교합니다.':' 지면 높이의 변화, 층 사이의 빈 공간과 계단처럼 이어지는 선을 비교합니다.')+' 실제 동선은 원본에서 확인해 주세요.';
      else $('#ldReason').textContent+=(type===2?' 닫힌 공간들의 크기와 인접 관계를 더 봅니다.':' 층의 반복과 지붕선, 지면의 높이 차를 더 봅니다.')
     }catch{
      if(seq!==turn)return;
