@@ -258,3 +258,11 @@ button:hover .dcPhoto img{transform:scale(1.05)}
 #dc .routeNote{font-size:14px;color:#bcc8d9}
 #designActions .designButtons{flex-wrap:wrap}
 #designLens,#dcRoute{max-width:100%;min-width:0}
+
+#dcNotice:not([hidden]){display:flex;align-items:center;gap:14px;background:#121722f5;color:#f3f6fc;box-shadow:0 3px 25px #0005;bottom:max(22px,env(safe-area-inset-bottom));padding:4px 15px;max-width:min(94vw,520px);min-height:46px}
+#dcNotice span{min-width:0;overflow-wrap:anywhere}
+#dcNotice button{pointer-events:auto;flex:none;min-height:42px;color:#ff997d;font-size:14px}
+#dcNotice button:hover,#dcNotice button:focus-visible{text-decoration:underline;text-underline-offset:4px}
+@media (max-width:540px){#dcNotice:not([hidden]){gap:10px;padding:3px 10px;font-size:13px}#dcNotice button{font-size:13px;min-height:44px}#results.printGrid .dcItem .dcPin{width:42px;height:42px}}
+@media (prefers-reduced-motion:no-preference){.dcPin.isStored svg{animation:dcMarkSaved .24s ease-out}
+@keyframes dcMarkSaved{0%{transform:scale(.85)}55%{transform:scale(1.14)}100%{transform:scale(1)}}}
