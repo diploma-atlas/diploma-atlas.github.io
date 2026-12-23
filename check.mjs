@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -88,6 +89,12 @@ const drawings=new Set(),lookup=new Map(dataset.rows.map(r=>[r.uid,r]));
 }
 
 
+// Batch remote-drive reads, but preserve the original validation and hash order.
+const boardFiles=new Map(),boardNames=readdirSync('docs/boards');
+for(let i=0;i<boardNames.length;i+=24)await Promise.all(boardNames.slice(i,i+24).map(async name=>{
+ assert(/^[a-f0-9]{8}-[0-9]+[.]webp$/.test(name));
+ boardFiles.set('boards/'+name,await readFile('docs/boards/'+name));
+}));
 for(const [uid,data] of Object.entries(boards)){
  const r=lookup.get(uid);
  assert(['GSD','KIA'].includes(r?.source)&&/^[a-f0-9]{8}$/.test(uid));
@@ -98,7 +105,7 @@ for(const [uid,data] of Object.entries(boards)){
   assert.equal(src,'boards/'+uid+'-'+(i+1)+'.webp');
   assert(title&&new URL(url).protocol==='https:');
   drawings.add(src);
-  const raw=readFileSync('docs/'+src);
+  const raw=boardFiles.get(src);
   assert.equal(raw.toString('ascii',0,4),'RIFF');
   assert.equal(raw.toString('ascii',8,12),'WEBP');
   assert.equal(raw.readUInt32LE(4)+8,raw.length);
@@ -273,6 +280,9 @@ for (const file of ['tour-images.js','boards.js','discover.js','discover.css','a
 execFileSync(process.execPath,['check-discovery.mjs']);
 execFileSync(process.execPath,['check-axes.mjs']);
 execFileSync(process.execPath,['check-recommend.mjs']);
+execFileSync(process.execPath,['check-lines.cjs']);
+execFileSync(process.execPath,['check-spatial.cjs']);
+execFileSync(process.execPath,['check-fragments.cjs']);
 const next=sw.replace(/diploma-atlas-[a-f0-9]{14}/,'diploma-atlas-'+ver);
 assert(next.includes('diploma-atlas-'+ver));
 if(process.argv.includes('--update'))writeFileSync('docs/sw.js',next);

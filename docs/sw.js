@@ -1,4 +1,4 @@
-const cacheName='diploma-atlas-91808f061a738b', files=["app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","tour-images.js","orbit.mp3","parallax.mp3","boards.js","discover.css","discover.js","axes-data.js","axes.js","axes.css","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin","study-views.bin"];
+const cacheName='diploma-atlas-c4bee5538df29f', files=["desk.js","lines.js","space.js","split.js","fusion.js","fragments.js","desk.css","app.js","atlas-180.png","atlas-192.png","atlas-512.png","atlas.css","atlas.js","tour-images.js","orbit.mp3","parallax.mp3","boards.js","discover.css","discover.js","axes-data.js","axes.js","axes.css","atlas.json","d3.min.js","guide.html","index.html","manifest.webmanifest","pretendard.woff2","RobotoMono.ttf","previews.bin","study-views.bin"];
 const base=self.registration.scope;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cacheName);
@@ -22,7 +22,7 @@ self.addEventListener('fetch',e=>{
  let file=u.pathname.slice(new URL(base).pathname.length)||'index.html';
  
  // The large drawing index is optional. Cache it only after a search.
- if(file==='drawing-neighbors.json'){
+ if(file==='drawing-neighbors.json'||/^(?:geometry|sheets|spatial|fragments)[123]\.bin$/.test(file)){
   e.respondWith((async()=>{
    const cache=await caches.open(cacheName);
    const hit=await cache.match(r);

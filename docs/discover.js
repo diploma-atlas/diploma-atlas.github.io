@@ -71,6 +71,7 @@ const Discover=(()=>{
  }
  function resetUI(){sheetCat='';Four.clearDraft();sheet=[];chosen.clear();pair=[];picks=[];group='';filter='';draft='';focusTag='';gravity=null;trail=[];display=30}
  function sync(){
+  DrawingDesk.sync();
   document.querySelectorAll('[data-dc="edit"]').forEach(b=>{
    const kind=db.items[b.dataset.arg]?.kind,yes=!!kind;
    b.classList.toggle('isStored',yes);
@@ -237,7 +238,7 @@ const Discover=(()=>{
  }
  function stored(){
   const all=entrySet(),a=all.filter(([,v])=>!filter||v.kind===filter);
-  return '<div class="dcRow dcHero"><h2>저장한 작품 <span>'+a.length+'</span></h2>'+btn('taste','관심사 분석','','dcAccent')+'</div><div class="dcTools"><select aria-label="모음" id="dcGroup">'+options(group,true)+'</select><select id="dcFilter" aria-label="저장 기준">'+[['','모든 기준'],['save','참고 자료'],['like','관심 있어요'],['image','도판만 참고']].map(([k,t])=>choose(k,t,filter)).join('')+'</select>'+btn('create','새 모음')+(group&&group!=='기본 모음'?btn('rename','이름 수정')+btn('drop','모음 해제'):'')+'</div>'+
+  return '<div class="dcRow dcHero"><h2>저장한 작품 <span>'+a.length+'</span></h2>'+btn('taste','관심사 분석','','dcAccent')+'</div>'+DrawingDesk.toolbar()+'<div class="dcTools"><select aria-label="모음" id="dcGroup">'+options(group,true)+'</select><select id="dcFilter" aria-label="저장 기준">'+[['','모든 기준'],['save','참고 자료'],['like','관심 있어요'],['image','도판만 참고']].map(([k,t])=>choose(k,t,filter)).join('')+'</select>'+btn('create','새 모음')+(group&&group!=='기본 모음'?btn('rename','이름 수정')+btn('drop','모음 해제'):'')+'</div>'+
   (a.length?join(a.slice(0,display),([u,v])=>lineItem(u,'<small>'+e(v.group)+'　·　'+({save:'참고 자료',like:'관심 있어요',image:'도판만 참고'}[v.kind])+'</small><div class="dcKeywords">'+v.tags.map(t=>'<span>'+marker(t)+e(name(t))+'</span>').join('')+'</div>'+(v.note?'<p>'+e(v.note)+'</p>':'')))+(a.length>display?btn('more','더 보기'):''):'<p class="dcEmpty">이 조건에 저장된 작품이 없어요. '+btn('discover','이미지 고르기')+' 또는 <button data-go="list">작품 보기</button></p>')+
   '<section class="dcBottom"><h3>저장한 설계 질문</h3>'+join(db.questions,(q,i)=>'<div class="dcQuestion"><b>'+e(q.text)+'</b><div>'+q.works.map(u=>workBtn(u)).join('')+'</div>'+btn('delQuestion','질문 삭제',i)+'</div>')+(db.questions.length?'':'<p>나의 관심사에서 직접 고친 질문과 근거 작품을 함께 보관할 수 있어요.</p>')+
   '<h3>이 기기의 기록</h3><p>로그인 없이 이 브라우저에만 저장합니다. 기기를 옮기거나 브라우저 데이터를 지우기 전에 백업하세요. 백업에는 메모와 설계 질문이 포함됩니다.</p><div class="dcTools">'+btn('backup','백업 내려받기')+btn('restore','백업 가져오기')+btn('erase','기록 삭제')+'</div></section>'
@@ -603,5 +604,5 @@ const Discover=(()=>{
  document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-dc]');if(b&&loaded)handle(b.dataset.dc,b.dataset.arg)
  });
- return {init,pin,sync,workTools,render,dispose,open(u){const r=by[u]||library.find(r=>r.id===u);showGravity(r?.codes?uid(r):'9b08f1f8')},mainUid:uid,exampleInterests:uids=>interests(uids.map(u=>[u,{tags:[]}]))}
+ return {init,pin,sync,workTools,render,dispose,open(u){const r=by[u]||library.find(r=>r.id===u);showGravity(r?.codes?uid(r):'9b08f1f8')},mainUid:uid,savedIds:()=>Object.keys(db.items),exampleInterests:uids=>interests(uids.map(u=>[u,{tags:[]}]))}
 })();

@@ -1,0 +1,172 @@
+/* The drawing desk is a single workspace. Only the actual sheets are light. */
+.ldTools,#detail .dcWork,.ldActions,.ldBoardBar>div,.ldZoomBar,.ldLookup,.ldBar>div{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap}
+.ldTools{margin:14px 0 22px}
+.ldTools button,#detail .dcWork button[data-ld],button[data-ld]{font-size:14px;line-height:1.4;min-height:36px;font-weight:530;letter-spacing:-.025em}
+.ldTools button,.ldActions button,.ldBar button,.ldLookup button,.ldBoardBar button,.ldZoomBar a,.ldSource a,#ldMatches button{color:#c2ccda;text-decoration:underline;text-decoration-color:#38404e;text-underline-offset:5px}
+.ldTools button:first-child,.ldBar button:first-child,.ldActions [data-ld="pick"]{color:#f5f7fb}
+[data-ld-count]{font-family:Mono,monospace;font-size:12px;margin-left:5px;color:#ff916f}
+button[data-ld]:hover,button[data-ld][aria-pressed="true"],#ldMatches button:hover,.ldSource a:hover{color:#ff916f!important;text-decoration-color:currentColor}
+button[data-ld]:disabled,#lineDesk button:disabled{opacity:.46;cursor:default}
+html:has(#lineDesk[open]){overflow:hidden}
+#lineDesk,.ldZoom{padding:0;border:0;margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:auto;overscroll-behavior:contain;background:#05070b;color:#f0f3f9;font-family:Pre,Arial,sans-serif;letter-spacing:-.025em;--edge:clamp(20px,5vw,96px);--hair:#242a34;--pale:#aebacb;scrollbar-color:#4c5869 transparent}
+#lineDesk::backdrop,.ldZoom::backdrop{background:#05070bf2}
+#lineDesk [hidden]{display:none!important}
+.ldBar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:clamp(16px,3vh,36px) var(--edge);border-bottom:1px solid var(--hair);background:#05070bf5;position:sticky;top:0;z-index:4}
+.ldBar h2,.ldBar h3{margin:0;font-size:clamp(27px,3vw,54px);font-weight:550;letter-spacing:-.058em;line-height:1.16}
+.ldBar h3{font-size:clamp(18px,2vw,30px);max-width:80%}
+.ldSpace{padding:0 var(--edge) 8vh}
+#ldMsg{font-size:14px;color:#ff997d;padding:10px var(--edge) 4px;min-height:42px}
+.ldSearch{display:grid;grid-template-columns:minmax(260px,.68fr) minmax(0,1.45fr);gap:clamp(38px,6vw,130px);margin:0 auto;max-width:1880px}
+.ldInput{position:sticky;align-self:start;top:140px}
+#lineDesk select,#lineDesk input[type=search],#lineDesk textarea{color:inherit;background:#090d14;font:inherit;border:1px solid #333c4b;border-radius:0;min-height:42px;padding:8px 14px}
+#lineDesk select{color-scheme:dark;appearance:auto;font-size:14px}
+#lineDesk option{background:#111620;color:white}
+#lineDesk :focus-visible,.ldZoom :focus-visible{outline:2px solid #fe8864;outline-offset:4px}
+.ldInput>label,.ldLine,.ldBoardBar,#ldMatches>div{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;margin-bottom:18px}
+.ldInput>label,.ldLine h3{font-size:clamp(17px,1.3vw,24px);font-weight:560;margin-top:0;line-height:1.35}
+.ldLine h3{margin:0}
+.ldDrop{width:100%}
+.ldDrop canvas{display:block;width:100%;cursor:crosshair;touch-action:none}
+.ldDrop.drag{outline:2px solid #fe8158}
+.ldChoose{width:100%;aspect-ratio:1.24;border:1px dashed #647086;background:#0d121a;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+.ldChoose strong{font-size:clamp(20px,1.7vw,30px);font-weight:500;letter-spacing:-.05em}
+.ldChoose:hover{background:#101821}
+#lineDesk small,#lineDesk p,#lineDesk summary,.ldBoardBar span,.ldZoomBar{font-size:14px;color:var(--pale);line-height:1.65}
+#lineDesk p{margin:12px 0}
+#lineDesk summary{cursor:pointer;color:white}
+.ldActions{gap:0 16px;margin:6px 0 0}
+#ldResults{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px clamp(15px,2vw,48px)}
+#ldResults article{min-width:0}
+#lineDesk .ldPaper,.ldNo{aspect-ratio:1.28;background:#edf0f3;color:#394555;display:grid;place-items:center;width:100%;overflow:hidden;font-size:13px;cursor:zoom-in}
+.ldNo{background:#0c1016;color:#8390a3;cursor:default}
+.ldPaper img{width:100%;height:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply;min-height:0;transition:transform .35s ease}
+.ldPaper:hover img{transform:scale(1.045)}
+#lineDesk button.ldName{text-align:left;display:block;font-size:clamp(16px,1.18vw,22px);font-weight:550;letter-spacing:-.045em;margin-top:12px;line-height:1.32;overflow-wrap:anywhere}
+#lineDesk .ldName+small{display:block;font-family:Pre,Arial,sans-serif;margin-top:4px;font-size:13px}
+#lineDesk #ldResults p{font-size:13px;margin:7px 0}
+.ldBoardBar{flex-wrap:wrap}
+.ldBoardBar label select{margin-left:10px}
+.ldLookup{margin-bottom:14px}
+#ldQ{width:min(400px,100%)}
+#ldMatches{max-height:232px;overflow:auto}
+#ldMatches>div{margin:0;border-top:1px solid var(--hair)}
+#ldMatches button{flex-shrink:0}
+#ldScroll{overflow:auto;padding:6px 0 14px;scrollbar-color:#677183 transparent}
+#ldGrid{min-width:calc(118px + var(--cols)*214px)}
+.ldRow{display:grid;grid-template-columns:100px repeat(var(--cols),minmax(0,1fr));border-top:1px solid var(--hair);gap:clamp(16px,2vw,36px);padding:16px 0;font-size:15px;color:#cdd5e0}
+.ldRow h3{font-size:15px;color:#a3b1c3;font-weight:500;margin:5px 0}
+.ldRow>div{min-width:0}
+.ldColumns .ldName{margin-top:1px!important}
+.ldCommon{color:#ff9474}
+#lineDesk .ldRow textarea{width:100%;min-height:92px;resize:vertical}
+.ldSource{font-size:13px;margin-top:9px}
+.ldPrintNote{display:none}
+.ldEmpty{max-width:440px}
+.ldZoomBar{padding:18px var(--edge)}
+.ldZoomBar input{vertical-align:middle;accent-color:#ff926e}
+.ldViewport{width:calc(100% - 2 * var(--edge));height:calc(100dvh - 210px);margin:auto;overflow:auto;background:white}
+.ldViewport img{width:calc(100% * var(--zoom,1));max-width:none;height:calc(100% * var(--zoom,1));max-height:none;object-fit:contain}
+@media(min-width:960px) and (max-height:790px){.ldInput{position:static}.ldDrop canvas{max-width:44vh;margin:auto}}
+@media(max-width:1100px){#ldResults{grid-template-columns:repeat(2,minmax(0,1fr))}.ldSearch{gap:30px}}
+@media(max-width:760px){
+ #lineDesk,.ldZoom{--edge:18px}
+ .ldSearch{display:block}.ldInput{position:static;padding-bottom:24px;border-bottom:1px solid var(--hair);margin-bottom:24px}
+ .ldBar{padding-block:14px}.ldBar h2{font-size:23px}.ldBar>div{gap:12px}
+ #ldMsg{min-height:23px}
+ .ldDrop canvas{max-width:380px;margin:auto}.ldChoose{aspect-ratio:2}
+ .ldLine{flex-wrap:wrap}#lineDesk .ldLine h3{font-size:17px}
+ #lineDesk .ldActions{gap:0 10px}.ldActions button[data-ld]{font-size:13px}
+ #lineDesk #ldResults p{font-size:12px}#ldResults{gap:25px 14px}
+ .ldRow{grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding-block:12px;gap:10px}
+ .ldRow h3{grid-column:1/-1;position:sticky;left:0;width:max-content}
+ #ldGrid{min-width:calc(var(--cols) * max(151px,42vw))}
+ .ldBoardBar>div{gap:12px}.ldBoardBar label{font-size:14px}
+ #lineDesk textarea,#lineDesk input[type=search]{font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .ldSpace,.ldZoom[open] .ldViewport,#ldResults article{animation:ldFade .32s ease-out both}
+ @keyframes ldFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
+@media print{
+ @page{size:A3 landscape;margin:12mm}
+ html:has(#lineDesk[open]){background-color:white!important;color-scheme:light}
+ body:has(#lineDesk[open])::before,body:has(#lineDesk[open])::after{display:none!important}
+ #lineDesk .ldBar{margin-top:0!important;top:auto!important}
+ body:has(#lineDesk[open])>*:not(#lineDesk),#lineDesk .ldBar button,#lineDesk .ldActions,#lineDesk .ldBoardBar,#lineDesk .ldLookup,#lineDesk #ldMatches,#lineDesk textarea,#lineDesk .ldFine,#lineDesk .ldSource{display:none!important}
+ html:has(#lineDesk[open]),body:has(#lineDesk[open]),#lineDesk[open],#ldScroll{display:block!important;height:auto!important;width:100%!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;background:white!important;color:black!important;position:static!important}
+ #lineDesk::backdrop{background:transparent}
+ #lineDesk .ldPrintNote{display:block;white-space:pre-wrap}
+ #lineDesk .ldBar,#lineDesk .ldSpace,#lineDesk #ldMsg{position:static;background:white;padding:0;color:black;min-height:0;animation:none}
+ #lineDesk .ldBar h2{font-size:19pt}
+ #lineDesk .ldRow{break-inside:avoid;padding:6px 0;color:black;font-size:10pt;grid-template-columns:90px repeat(var(--cols),minmax(0,1fr))}
+ #lineDesk .ldRow h3{grid-column:auto}
+ #lineDesk .ldRow small,#lineDesk .ldRow h3{color:#444}
+ #lineDesk .ldPaper,#lineDesk .ldNo{height:48mm;aspect-ratio:auto}
+ #lineDesk .ldName{color:black;font-size:11pt!important}
+}
+/* Long project titles keep their own column, even inside a narrow drawer. */
+#lineDesk button.ldName{max-width:100%;min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#lineDesk .ldPaper{border:0;border-radius:0;box-shadow:none}
+#lineDesk .ldColumns>div,#ldResults article{display:flex;flex-direction:column;align-items:stretch}
+#lineDesk .ldColumns>div .ldActions,#ldResults .ldActions{margin-top:auto;padding-top:7px}
+#lineDesk .ldColumns>div small,#lineDesk .ldName+small{margin-bottom:4px}
+.ldBar h2,.ldBar h3,#lineDesk label{white-space:normal}
+#ldMatches span{min-width:0;overflow-wrap:anywhere}
+#ldMatches button{white-space:nowrap}
+.ldInput .ldActions{flex-wrap:wrap}
+#ldResults .ldActions button{white-space:normal}
+#lineDesk .ldLine select{max-width:48%;min-width:120px}
+#ldResults article,#lineDesk .ldColumns>div{min-width:0}
+#ldSeed .ldPaper{max-height:42vh}
+.ldInput canvas{background:#fff}
+.ldTools{gap:8px 20px}
+#detail .dcWork button[data-ld]{min-width:0;white-space:normal}
+#detail .dcWork,.pairActions{flex-wrap:wrap}
+#ldGrid .ldColumns .ldName{min-height:0}
+#lineDesk .ldName+small{overflow-wrap:anywhere}
+@media (max-width:760px){
+ #lineDesk .ldBar h2{font-size:23px}
+ #lineDesk .ldBoardBar>div{display:flex;align-items:center}
+ #lineDesk .ldBoardBar label{display:flex;align-items:center;flex-wrap:nowrap}
+ .ldSpace .ldBoardBar label select{width:auto}
+ #ldGrid{min-width:calc(var(--cols) * max(152px,44vw))}
+ #lineDesk .ldActions button{font-size:12.5px}
+ #lineDesk .ldPaper{aspect-ratio:1.15}
+}
+@media print{
+ #lineDesk button.ldName{-webkit-line-clamp:unset;overflow:visible}
+ #lineDesk .ldBar,#lineDesk .ldSpace{position:static!important}
+}
+
+.ldScrollHint,.ldPrintCaption,.ldCitation{display:none}
+#lineDesk .ldPaper{display:block;position:relative}
+#lineDesk .ldPaper img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+@media(max-width:800px){.ldScrollHint:not([hidden]){display:block}}
+@media print{
+ html:has(#lineDesk[open]),body:has(#lineDesk[open]){background:white!important;padding:0!important;margin:0!important}
+ #lineDesk .ldBar{padding:0!important;margin:0 0 3mm;box-shadow:none!important;border:0}
+ #lineDesk .ldPrintCaption,#lineDesk .ldCitation{display:block;color:#454b55;line-height:1.35;font-size:9pt}
+ #lineDesk .ldPrintCaption{margin-bottom:4mm}
+ #lineDesk .ldCitation{margin-top:1mm;text-decoration:underline}
+ #lineDesk .ldNo,#lineDesk .ldPaper{color:#555;background:white;border:1px solid #ddd}
+ #lineDesk .ldPaper img{mix-blend-mode:normal;filter:brightness(.73) contrast(2.18)}
+ #lineDesk .ldScrollHint{display:none}
+ #lineDesk .ldRow{padding:2mm 0;gap:5mm}
+ #lineDesk .ldDrawings{padding:1mm 0}
+ #lineDesk .ldDrawings .ldNo,#lineDesk .ldDrawings .ldPaper{height:45mm}
+ #lineDesk .ldRow textarea{display:none}
+}
+
+.ldBound{position:relative;display:block;aspect-ratio:1;height:100%;max-width:100%;min-height:0}
+.ldPaper .ldBound img{transform:none}
+.ldFrame{position:absolute;box-sizing:border-box;border:1.5px solid #f14b24;box-shadow:0 0 0 400px #11192850;pointer-events:none}
+#ldLenses{display:grid;gap:7px;margin-top:18px}
+#ldLenses label{font-size:14px;display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center}
+#ldLenses select{width:100%;min-width:0;text-overflow:ellipsis}
+#ldRegions{gap:0 14px}
+#ldRegions button{font-size:14px}
+#ldRegions button[aria-pressed=true]{color:#ff956f;text-decoration-color:currentColor}
+#lineDesk .ldTint,#lineDesk .ldMatch{color:#ffa689}
+.ldInput{position:static}
+@media(min-width:761px){.ldDrop canvas{max-width:min(100%,38vh);margin:auto}}
+@media(max-width:760px){.ldDrop canvas{max-width:34vh;margin:auto}.ldInput #ldHelp{font-size:13px}}

@@ -3090,7 +3090,7 @@ async function init(){
  let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;for(const r of all)if(r.grade){if(!selections.has(r.id))selections.set(r.id,[]);selections.get(r.id).push(r)}
  for(const group of selections.values())group.sort((a,b)=>gradeKeys.indexOf(a.grade)-gradeKeys.indexOf(b.grade));
  by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
- await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();startMap()
+ await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();DrawingDesk.init();startMap()
 }
 
 let netMetric='n',netPreview='';
@@ -3372,7 +3372,7 @@ function comparisonNotes(a,b,focus){
  return '<dl class="pairNotes"><dt>닮은점</dt><dd>'+(labels(common)||'공통 분류가 확인되지 않습니다.')+'</dd><dt>다른점</dt><dd>'+(different||'양쪽에 근거가 있는 항목에서 차이를 확인하기 어렵습니다.')+'</dd></dl>'
 }
 function comparisonActions(d){
- return '<div class="pairActions"><button data-dc="edit" data-arg="'+d.uid+'">저장</button><button data-copy-pair>비교 링크 복사</button></div>'
+ return '<div class="pairActions"><button data-dc="edit" data-arg="'+d.uid+'">저장</button><button data-copy-pair>비교 링크 복사</button>'+DrawingDesk.pick(Discover.mainUid(d))+'</div>'
 }
 function focusReference(){
  const board=id('peerBoard')||$('#detail .viewSearch');
@@ -3552,7 +3552,7 @@ function details(r,lens='',history=[]){
  branchInfo(r)+detailOfProbe(r)+'<h3>'+(target?'설계에서 읽은 단서':'분류 근거')+'</h3>'+(r.codes?join([...r.codes],k=>infoRow(T[k][0],(r.evidence[k]||[]).join(', ')))+'<div id="roleCoordinates">'+roleCoordinates(r)+'</div>':'<p>'+(Boards[r.uid]?.pending?'공개 자료를 확인했습니다. 담론 판독 전까지 지도와 담론 통계에는 포함되지 않습니다.':r.words?'대범주를 판별할 표현이 충분하지 않습니다.':'본문을 확인하지 못해 분류를 보류했습니다.')+'</p>')+
  (D.hold[r.uid]?'<h3>검증 표본의 독립 판독</h3><p>'+esc(D.hold[r.uid].reason)+'</p><p>'+[...D.hold[r.uid].codes].map(k=>T[k]?.[0]).join(' · ')+'</p>':'')+
  (comparable?'':'<p>공통점을 비교할 분류 근거가 부족합니다.</p>'))
- organizeWork(r);bindWorkMedia(r);Discover.workTools(r);
+ organizeWork(r);bindWorkMedia(r);Discover.workTools(r);DrawingDesk.work(r);
  if(comparable){
   showPeers(r,lens,history);
  }
@@ -3759,7 +3759,7 @@ function libraryMatch(r){
 }
 function archive(){
  if(f.source!=='GSD')libraryView='';
- html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론, 설계 특징 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+referenceFilters()+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
+ html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div>'+DrawingDesk.toolbar()+'<div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론, 설계 특징 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+referenceFilters()+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
  if(new URLSearchParams(location.search).get('view')==='list'){
   const u=new URL(location.href);
   for(const k of ['pool','source'])f[k]?u.searchParams.set(k,f[k]):u.searchParams.delete(k);
@@ -3775,7 +3775,7 @@ function archive(){
   }
  }
  id('referenceFilter').onchange=e=>{limit=50;referenceFilter=e.target.value;results()};
- id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results()
+ id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results();DrawingDesk.initial()
 }
 const archiveKey='diploma-atlas.archive.layout';
 let archiveLayout='list',archiveObserver;
