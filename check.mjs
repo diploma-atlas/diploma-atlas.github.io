@@ -288,6 +288,22 @@ assert(m.start_url==='./'&&m.scope==='./');
  assert.equal(files.size,0);assert(size<780000000);
  console.log('High resolution drawings',(catalog.length-4)/9,size)
 }
+const atlasWorks=new Map(dataset.rows.map(r=>[r.uid,r.id]));
+for(const t of [2,3]){
+ const data=readFileSync('docs/matches'+t+'.bin');
+ assert.equal(data.readUInt32LE(0),0x314d4100+t);
+ const count=data.readUInt32LE(4);
+ assert.equal(data.length,8+16*count);
+ const shortlist=new Map();
+ for(let i=8;i<data.length;i+=16){
+  const ids=[0,4,8,12].map(offset=>data.readUInt32LE(i+offset).toString(16).padStart(8,'0'));
+  assert(ids.every(k=>atlasWorks.has(k))&&new Set(ids.map(k=>atlasWorks.get(k))).size===4);
+  shortlist.set(ids[0],ids.slice(1))
+ }
+ assert(shortlist.size===count&&count>0);
+ for(const picks of shortlist.values())assert(picks.every(k=>shortlist.has(k)));
+ console.log('Drawing shortlist',t,count)
+}
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
 for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read('atlas.js').includes(score)&&readFileSync('docs/'+score).length>100000);
 for (const file of ['tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));

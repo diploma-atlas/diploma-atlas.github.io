@@ -38,6 +38,26 @@ const DrawingDesk=(()=>{
   if(!host||!by[u]?.main)return;
   host.insertAdjacentHTML('beforeend',pick(u)+btn('board','비교 보드 <span data-ld-count></span>')+btn('seed','이 작품 도면으로 찾기','data-uid="'+u+'"'));sync()
  }
+ // Use the offline full-sheet shortlist only in the unfiltered catalog view.
+ // Uploaded images, fragments and advanced comparisons keep their own distances.
+ async function shortlist(pack,t,uid){
+  if(!pack.shortlist){
+   pack.shortlist=binary('matches'+t).then(buffer=>{
+    const view=new DataView(buffer);
+    const count=view.getUint32(4,true);
+    if(view.getUint32(0,true)!==0x314d4100+t||buffer.byteLength!==8+16*count)throw Error('matches');
+    const ids=new Map();
+    const key=p=>view.getUint32(p,true).toString(16).padStart(8,'0');
+    for(let i=0;i<count;i++){
+     const p=8+i*16;
+     ids.set(key(p),[key(p+4),key(p+8),key(p+12)])
+    }
+    return ids
+   }).catch(()=>{delete pack.shortlist;return null})
+  }
+  const table=await pack.shortlist;
+  return table?.get(uid)
+ }
  async function binary(name){
   const res=await fetch('./'+name+'.bin');if(!res.ok)throw Error(name);return res.arrayBuffer()
  }
@@ -477,6 +497,17 @@ const DrawingDesk=(()=>{
    }
    if(query||wishes.length){
     list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion);
+    if(ref&&query===ref&&!ref.flag&&!unknown&&!include&&!kind&&!wishes.length&&mode==='layout'&&sort==='all'&&[2,3].includes(type)){
+     const ids=await shortlist(pack,type,q);
+     if(seq!==turn)return;
+     if(ids&&new Set(ids).size===3){
+      const picks=ids.map(id=>list.find(row=>row.u===id));
+      if(picks.every(Boolean)){
+       list=picks.concat(list.filter(row=>!ids.includes(row.u)));
+       $('#ldReason').textContent='첫 세 작품은 도면 전체의 형태와 구역별 공간 구성을 함께 비교합니다. 이후에는 선과 여백을 기준으로 보여드립니다.'
+      }
+     }
+    }
     heading.textContent=(flowActive?'평면도':labels[type])+' '+fmt(list.length)+'작품'+(method?' · 방법 일치':query?' 중 가까운 순서':' · 조건 일치순');
     if(!list.length){heading.textContent='공통된 설계 방법을 찾지 못했습니다';results.textContent='다른 설계 방법을 선택하거나 공간 구성으로 비교해 보세요.';hydrate();return}
     list=list.slice(0,12)
