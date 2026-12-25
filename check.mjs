@@ -298,6 +298,7 @@ execFileSync(process.execPath,['check-lines.cjs']);
 execFileSync(process.execPath,['check-spatial.cjs']);
 execFileSync(process.execPath,['check-fragments.cjs']);
 execFileSync(process.execPath,['check-relations.cjs']);
+execFileSync(process.execPath,['check-flow.cjs']);
 const next=sw.replace(/diploma-atlas-[a-f0-9]{14}/,'diploma-atlas-'+ver);
 assert(next.includes('diploma-atlas-'+ver));
 if(process.argv.includes('--update'))writeFileSync('docs/sw.js',next);

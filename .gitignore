@@ -90,6 +90,9 @@
 !/docs/plan.js
 !/docs/section.js
 !/docs/structure.js
+!/docs/flow.js
+!/docs/flow2.bin
+!/check-flow.cjs
 !/docs/structure2.bin
 !/docs/structure3.bin
 !/docs/plates.bin

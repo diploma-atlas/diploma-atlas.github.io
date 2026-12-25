@@ -158,7 +158,10 @@ const DrawingDesk=(()=>{
       if(el.dataset.box){
        const wrap=document.createElement('div');wrap.className='ldBound';
        el.replaceChildren(wrap);wrap.append(img);frame(wrap,el.dataset.box.split(',').map(Number))
-      }else el.replaceChildren(img)
+       }else{
+       el.replaceChildren(img);
+       if(screen==='find'&&flowActive&&x.flow)el.append(overlay(x.flow,img))
+      }
      }catch{if(valid())el.textContent='미리보기 없음 · 원문 보기'}
     };
     queue.push({el,valid,run,finish});drain()
@@ -191,7 +194,7 @@ const DrawingDesk=(()=>{
  function open(page){
   ++turn;screen=page;clean();
   if(!modal.open)modal.showModal();
-  modal.innerHTML='<div class="ldBar"><h2 id="ldTitle">'+(page==='find'?'도면으로 찾기':'비교 보드')+'</h2><div>'+btn(page==='find'?'board':'find',page==='find'?'비교 보드 <span data-ld-count></span>':'도면으로 찾기')+btn('close','닫기')+'</div></div><div id="ldMsg" role="status"></div><div class="ldSpace"></div>';
+  modal.innerHTML='<div class="ldBar"><h2 id="ldTitle">'+(page==='find'?'도면으로 찾기 <span class="ldBeta">베타</span>':'비교 보드')+'</h2><div>'+btn(page==='find'?'board':'find',page==='find'?'비교 보드 <span data-ld-count></span>':'도면으로 찾기')+btn('close','닫기')+'</div></div><div id="ldMsg" role="status"></div><div class="ldSpace"></div>';
   modal.scrollTop=0;
   if(page==='find')find();else board();
   sync();$('[data-ld="close"]').focus({preventScroll:true})
@@ -215,7 +218,7 @@ const DrawingDesk=(()=>{
    '<div id="ldRegions" class="ldActions"></div><div class="ldActions" id="ldAdjust"></div><p id="ldHelp"></p>'+
    lenses()+'<p id="ldLensHelp"></p>'+
    '<p>이미지는 이 브라우저에서만 처리합니다. 검색 창을 닫거나 작품 상세를 열면 입력 이미지가 지워집니다.</p>'+
-   '<details><summary>어떤 특징을 보나요?</summary><p>평면 연결 학습과 단면 구성 학습은 도면 3,000쌍의 유사성 판정을 바탕으로 비교 기준의 비중을 조정한 실험 기능입니다. 문이나 코어의 위치, 층간 이동 경로는 선만으로 확정하기 어렵습니다. 도면 전체를 기준으로 선택하면 사용할 수 있습니다.</p><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 도면은 이 기기에서 선과 여백을 분석합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
+   '<details><summary>어떤 특징을 보나요?</summary><p>공간 연결 그래프는 평면 전체에서 선이 끊기는 위치를 찾아 가장 뚜렷하게 연결된 한 묶음을 비교합니다. 공간마다 연결된 수와 이웃 관계, 다른 공간까지 거치는 단계가 비슷한지 봅니다. 문과 창, 가구를 혼동하거나 비스듬한 벽을 놓칠 수 있습니다. 연결이 비슷하면 순위에 조금 더 반영합니다. 연결을 판독하기 어려운 작품은 기존 검색 점수를 유지합니다.</p><p>평면 연결 학습과 단면 구성 학습은 도면 3,000쌍의 유사성 판정을 바탕으로 비교 기준의 비중을 조정한 실험 기능입니다. 문이나 코어의 위치, 층간 이동 경로는 선만으로 확정하기 어렵습니다. 도면 전체를 기준으로 선택하면 사용할 수 있습니다.</p><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 도면은 이 기기에서 선과 여백을 분석합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
    '<section class="ldOutput"><div class="ldModes" role="group" aria-label="검색 기준">'+[['layout','공간 구성'],['method','설계 방법'],['both','둘 다 닮은 작품']].map(([id,title])=>'<button type="button" data-mode="'+id+'" aria-pressed="'+(mode===id)+'">'+title+'</button>').join('')+'</div><p id="ldReason"></p><div class="ldLine"><h3 id="ldHeading"></h3><select id="ldSort" aria-label="비교할 특징">'+choose('all','선과 공간',sort)+choose('space','공간 특징 강조',sort)+choose('lines','기존 선 비교',sort)+keys.map((k,i)=>choose(i,k,sort)).join('')+'</select></div><div id="ldScope"><label><input type="checkbox" id="ldInclude"> <span></span></label><small></small></div><div id="ldResults" aria-live="polite"></div></section></div>';
   $('.ldModes').onclick=e=>{
    const el=e.target.closest('[data-mode]');if(!el||mode===el.dataset.mode)return;
@@ -251,10 +254,41 @@ const DrawingDesk=(()=>{
   };
   update()
  }
+ let showFlow=true,flowActive=false;
+ function symbols(g,segment,point){
+  for(const [a,b,x,y] of g.edges){
+   const p=g.nodes[a],q=g.nodes[b];segment(p[0],p[1],x,y,q[0],q[1])
+  }
+  for(const [x,y] of g.nodes)point(x,y)
+ }
+ function overlay(g,img){
+  const w=img.naturalWidth,h=img.naturalHeight,unit=256/Math.max(w,h);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','ldFlowGraph');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('viewBox',[(256-w*unit)/2,(256-h*unit)/2,w*unit,h*unit].join(' '));
+  let path='',nodes='';
+  symbols(g,(a,b,x,y,c,d)=>{path+='M'+a+' '+b+'L'+x+' '+y+' '+c+' '+d},(x,y)=>{
+   nodes+='<circle cx="'+x+'" cy="'+y+'" r="2.65"/>'
+  });
+  svg.innerHTML='<path d="'+path+'" stroke="white" stroke-width="2.7"/><path d="'+path+'" stroke="#eb471d" stroke-width="1.35"/>'+nodes;
+  return svg
+ }
  function paint(to){
   const g=$('canvas').getContext('2d');g.drawImage(source,0,0,640,640);
   let region=crop;
   if(to&&drag)region=[Math.min(drag[0],to[0]),Math.min(drag[1],to[1]),Math.abs(to[0]-drag[0]),Math.abs(to[1]-drag[1])];
+  if(!to&&flowActive&&showFlow&&query?.flow){
+   const [x,y,w,h]=region||[0,0,640,640],unit=Math.max(w,h)/256;
+   g.save();g.translate(x+w/2-128*unit,y+h/2-128*unit);g.scale(unit,unit);
+   symbols(query.flow,(a,b,x,y,c,d)=>{
+    g.beginPath();g.moveTo(a,b);g.lineTo(x,y);g.lineTo(c,d);
+    g.strokeStyle='white';g.lineWidth=2.7;g.stroke();g.strokeStyle='#eb471d';g.lineWidth=1.35;g.stroke()
+   },(x,y)=>{
+    g.beginPath();g.arc(x,y,2.65,0,Math.PI*2);g.fillStyle='#eb471d';g.fill();g.strokeStyle='white';g.lineWidth=.85;g.stroke()
+   });
+   g.restore()
+  }
   if(!region)return;
   const [x,y,w,h]=region;
   g.fillStyle='#03070bb0';g.beginPath();g.rect(0,0,640,640);g.rect(x,y,w,h);g.fill('evenodd');
@@ -303,6 +337,7 @@ const DrawingDesk=(()=>{
  async function update(){
   const seq=++turn,results=$('#ldResults'),heading=$('#ldHeading');
   message('');$('#ldFile').value='';
+  flowActive=false;modal.classList.remove('ldFlowOn');
   const q=queryUID;
   if(persist)message('');
   $('.ldChoose').hidden=!!(source||q);
@@ -341,6 +376,12 @@ const DrawingDesk=(()=>{
   }else{
    option?.remove();if(sort==='structure')sort='all'
   }
+  let route=selector.querySelector('option[value="flow"]');
+  if(canTry&&type===2){
+   if(!route)selector.add(new Option('공간 연결 그래프','flow'),1)
+  }else{
+   route?.remove();if(sort==='flow')sort='all'
+  }
   selector.value=sort;
   $('#ldInclude').checked=include;
   $('#ldScope span').textContent=type===1?'지도·분석도와 보류 자료 포함':'복합 도판과 보류 자료 포함';
@@ -364,7 +405,7 @@ const DrawingDesk=(()=>{
    const gray=source?grayscale():null,raw=gray?AtlasLines.extract(gray):null;
    if(source&&!raw){heading.textContent='선이 충분히 보이지 않습니다';results.textContent='범위를 바꾸거나 더 선명한 도면을 선택하세요.';return}
    query=ref?(ref.parts[part]||ref):raw?{vec:AtlasLines.encode(raw,pack.mean,pack.inv),shape:AtlasFusion.describe(gray,type),graph:DrawingRelations.describe(gray,type)}:null;
-   if((sort==='structure'||sort==='learned')&&query&&mode!=='method'){
+   if((sort==='structure'||sort==='learned'||sort==='flow')&&query&&mode!=='method'){
     const basic=' 기존 선과 공간 기준으로 표시합니다.';
     try{
      if(!pack.structureReady){
@@ -374,17 +415,48 @@ const DrawingDesk=(()=>{
      }
      if(source)query.structure=DrawingStructure.extract(grayscale(256),type);
      if(!query.structure?.some(Boolean))$('#ldReason').textContent='기준 도면에서 비교할 공간 특징이 뚜렷하지 않습니다.'+basic;
-     else if(sort==='learned')$('#ldReason').textContent+=(type===2?' 벽의 틈과 긴 통로, 작은 실의 밀집과 안쪽 빈 공간을 비교합니다.':' 지면 높이의 변화, 층 사이의 빈 공간과 계단처럼 이어지는 선을 비교합니다.')+' 실제 동선은 원본에서 확인해 주세요.';
+     else if(sort==='learned'||sort==='flow')$('#ldReason').textContent+=(type===2?' 벽의 틈과 긴 통로, 작은 실의 밀집과 안쪽 빈 공간을 비교합니다.':' 지면 높이의 변화, 층 사이의 빈 공간과 계단처럼 이어지는 선을 비교합니다.')+' 실제 동선은 원본에서 확인해 주세요.';
      else $('#ldReason').textContent+=(type===2?' 닫힌 공간들의 크기와 인접 관계를 더 봅니다.':' 층의 반복과 지붕선, 지면의 높이 차를 더 봅니다.')
     }catch{
      if(seq!==turn)return;
      $('#ldReason').textContent='공간 분석 자료를 불러오지 못했습니다.'+basic
     }
    }
+   const graphMode=type===2&&sort==='flow'&&mode!=='method';
+   if(graphMode){
+    const reason=$('#ldReason');
+    try{
+     if(!pack.flowReady){
+      const flow=await binary('flow2');if(seq!==turn)return;
+      PlanFlow.attach(pack,flow);pack.flowReady=true
+     }
+     if(source&&query)query.flow=PlanFlow.profile(PlanFlow.extract(grayscale(256)));
+     flowActive=!!query?.flow||!query;
+     if(flowActive){
+      const g=query?.flow;
+      reason.textContent=g?'기준 평면에서 공간 '+g.nodes.length+'곳과 연결 '+g.edges.length+'개를 추정했습니다. ':'연결을 추정할 수 있는 평면을 골라 보세요. ';
+      reason.append('점은 공간, 선은 벽의 틈을 사이에 둔 연결 후보입니다. 실제 동선은 원본에서 확인해 주세요.');
+      const toggle=document.createElement('button');
+      toggle.type='button';toggle.className='ldFlowToggle';
+      function refresh(){
+       modal.classList.toggle('ldFlowOn',showFlow);
+       toggle.setAttribute('aria-pressed',String(showFlow));
+       toggle.textContent=showFlow?'연결선 숨기기':'연결선 보기';
+       if(source)paint()
+      }
+      toggle.onclick=()=>{showFlow=!showFlow;refresh()};reason.append(toggle);refresh()
+     }else reason.textContent='세 공간 이상 이어지는 부분을 찾지 못했습니다. '+(pack.structureReady&&query.structure?.some(Boolean)?'평면 연결 학습':'선과 공간')+' 기준으로 표시합니다.'
+    }catch{
+     if(seq!==turn)return;
+     flowActive=false;
+     reason.textContent='연결 자료를 읽지 못했습니다. '+(pack.structureReady&&query?.structure?.some(Boolean)?'평면 연결 학습':'선과 공간')+' 기준으로 표시합니다.'
+    }
+   }
    const available=pack.items.filter(x=>x.u!==q&&(!kind||x.kind===kind));
    const unknown=pack.noRelations||pack.basic;
    $('#ldInclude').disabled=!!unknown;
    let list=available.filter(x=>include||!x.flag);
+   if(flowActive&&!query)list=list.filter(x=>x.flow);
    const total=list.length,held=available.filter(x=>x.flag).length;
    $('#ldScope small').textContent=unknown?'분류 파일을 불러오지 못해 전체 자료를 표시합니다.':fmt(held)+(include?'개 포함':'개 제외');
    if(ref?.flag)$('#ldReason').textContent+=' 기준 도면은 '+DrawingRelations.names[ref.flag]+' 후보입니다. 원문을 확인하세요.';
@@ -405,7 +477,7 @@ const DrawingDesk=(()=>{
    }
    if(query||wishes.length){
     list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion);
-    heading.textContent=labels[type]+' '+fmt(list.length)+'작품'+(method?' · 방법 일치':query?' 중 가까운 순서':' · 조건 일치순');
+    heading.textContent=(flowActive?'평면도':labels[type])+' '+fmt(list.length)+'작품'+(method?' · 방법 일치':query?' 중 가까운 순서':' · 조건 일치순');
     if(!list.length){heading.textContent='공통된 설계 방법을 찾지 못했습니다';results.textContent='다른 설계 방법을 선택하거나 공간 구성으로 비교해 보세요.';hydrate();return}
     list=list.slice(0,12)
    }else{
@@ -413,7 +485,7 @@ const DrawingDesk=(()=>{
     const pool=list.filter(x=>!basket.includes(x.u));
     const sources=new Set(),selected=[];
     for(let i=0;i<pool.length&&selected.length<6;i++){
-     const x=pool[(17+i*113)%pool.length],s=by[x.u].source;
+     const x=pool[flowActive?i:(17+i*113)%pool.length],s=by[x.u].source;
      if(!sources.has(s)){sources.add(s);selected.push(x)}
     }
     list=selected.length?selected:pool.slice(0,6)
@@ -430,8 +502,10 @@ const DrawingDesk=(()=>{
       similar+=' · '+closest(SpaceShape.names,sd)
      }
     }
-    const note=(x.flag?'<small class="ldTint">'+DrawingRelations.names[x.flag]+' 후보</small> ':'')+(x.kind?'<p class="ldKind">'+AtlasFragments.names[x.kind]+' 후보</p>':'')+(x.region?'<small>복합 도판에서 추출</small> ':'')+(x.box?'<small class="ldTint">일부 구역 비교</small> ':'')+(wishes.length?'<p class="ldMatch">'+(x.matches.length?'일치　'+x.matches.map(Four.tag).join(' · '):'선택 조건 일치 없음')+'</p>':'');
-    return '<article>'+sheet(x)+title(x.u)+note+(similar?'<p>가까운 특징　'+similar+'</p>':'')+'<div class="ldActions">'+pick(x.u)+btn('seed','기준으로','data-uid="'+x.u+'"')+'</div></article>'
+    const net=flowActive&&pack.map.get(x.u)?.flow;
+    const graphNote=net?'<p class="ldFlowNote">공간 '+net.nodes.length+'곳 · 연결 '+net.edges.length+'개 추정</p>':flowActive?'<p class="ldFlowNote">연결 단서 부족 · 기존 기준 적용</p>':'';
+    const note=graphNote+(x.flag?'<small class="ldTint">'+DrawingRelations.names[x.flag]+' 후보</small> ':'')+(x.kind?'<p class="ldKind">'+AtlasFragments.names[x.kind]+' 후보</p>':'')+(x.region?'<small>복합 도판에서 추출</small> ':'')+(x.box?'<small class="ldTint">일부 구역 비교</small> ':'')+(wishes.length?'<p class="ldMatch">'+(x.matches.length?'일치　'+x.matches.map(Four.tag).join(' · '):'선택 조건 일치 없음')+'</p>':'');
+    return '<article>'+sheet(flowActive?{...x,box:null}:x)+title(x.u)+note+(similar?'<p>가까운 특징　'+similar+'</p>':'')+'<div class="ldActions">'+pick(x.u)+btn('seed','기준으로','data-uid="'+x.u+'"')+'</div></article>'
    }).join('');
    sync();hydrate()
   }catch(e){if(seq===turn){heading.textContent='도면 색인을 불러오지 못했습니다';results.innerHTML=btn('retry','다시 시도')}}

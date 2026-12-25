@@ -1,3 +1,4 @@
+const RouteModel=typeof module==='object'?require('./flow.js'):PlanFlow;
 // Drawing cues at a fixed scale. Enclosed white regions are geometric hints,
 // never assumed to represent rooms or traversable doors.
 const DrawingStructureAPI=typeof module==='object'?require('./structure.js'):DrawingStructure;
@@ -126,7 +127,8 @@ const DrawingRelations=(()=>{
   return hit/(sum+.12*other)
  }
  function rank(pool,q,t,mode,sort,wishes,tags,fusion){
-  const learned=sort==='learned';
+  const network=sort==='flow'&&t===2&&mode!=='method'&&q?.flow;
+  const learned=sort==='learned'||sort==='flow';
   const structure=(learned||sort==='structure')&&mode!=='method'&&t!==1;
   if(structure)sort='all';
   const ops=wishes.filter(k=>k[0]==='O');
@@ -134,7 +136,11 @@ const DrawingRelations=(()=>{
    const label=tags(x.u),matches=wishes.filter(k=>label.includes(k));
    const v=q&&mode!=='method'?fusion.score(q,x,t,sort):{score:0,hit:x};
    const base=q?visual(v.score,q,v.hit,t,sort,v.hit!==x)+(mode!=='method'&&['all','space'].includes(sort)?context(q,x,t):0):0;
-   const dist=structure&&q?(learned?DrawingStructureAPI.rerank(q,x,t,base):base+DrawingStructureAPI.adjust(q,x,t)):base;
+   const initial=structure&&q?(learned?DrawingStructureAPI.rerank(q,x,t,base):base+DrawingStructureAPI.adjust(q,x,t)):base;
+   // Only one connected group is represented, so cap graph influence.
+   const delta=network?RouteModel.distance(q.flow,x.flow):null;
+   // A missing or weak graph must never exclude a candidate.
+   const dist=delta==null?initial:initial-.085*Math.min(q.flow.confidence,x.flow.confidence)*Math.max(0,1-delta/.46);
    const semantic=method(wishes,label);
    return {u:x.u,t,kind:x.kind,flag:x.flag,region:x.region,box:v.hit.box,hit:v.hit,matches,dist,semantic,
     same:ops.some(k=>label.includes(k)),score:mode==='method'?-semantic:fusion.combine(dist,matches.length,wishes.length)}

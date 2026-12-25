@@ -185,3 +185,13 @@ html:has(#lineDesk[open]){overflow:hidden}
 #ldSort[hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){#ldResults article{animation:ldFade .22s ease-out both}}
 @media(max-width:760px){.ldModes{gap:clamp(10px,4vw,24px)}#ldReason{font-size:13px}#lineDesk .ldModes button{min-height:44px}}
+
+#lineDesk .ldFlowGraph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;opacity:0;transition:opacity .22s ease;stroke-linejoin:round}
+#lineDesk .ldFlowGraph circle{fill:#ea4317;stroke:white;stroke-width:.9}
+#lineDesk.ldFlowOn .ldFlowGraph{opacity:1}
+#lineDesk.ldFlowOn .ldPaper:has(.ldFlowGraph) img{transform:none}
+#lineDesk .ldFlowToggle{display:inline-block;min-height:34px;margin-left:10px;color:#ff997c;text-decoration:underline;text-underline-offset:4px;white-space:nowrap;font:inherit}
+#lineDesk .ldFlowNote{color:#e7e9ed;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){#lineDesk .ldFlowGraph{transition:none}}
+#ldTitle .ldBeta{font-size:clamp(12px,.32em,16px);font-weight:500;line-height:1.2;color:#ff9979;vertical-align:middle;letter-spacing:-.02em;white-space:nowrap}
+@media(max-width:460px){.ldBar>div{column-gap:12px}.ldBar #ldTitle{white-space:nowrap;font-size:clamp(18px,5.3vw,24px)}}
