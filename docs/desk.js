@@ -1,9 +1,112 @@
 // Drawing search and comparison. Only pre-built catalogue assets are requested.
+// Mass distribution inside the ink bounds, independently of page margins.
+// A descriptor never includes file names, text or the user's pixels.
+const PaperLayout=(()=>{
+ const size=160,dim=1+144+24+12;
+ function describe(gray){
+  const hist=new Uint32Array(256);
+  for(const g of gray)hist[g]++;
+  function quantile(p){let k=p*gray.length;for(let i=0;i<256;i++)if((k-=hist[i])<=0)return i;return 255}
+  const hi=quantile(.93),range=hi-quantile(.025);
+  if(range<9)return null;
+  const xx=new Float32Array(size),yy=new Float32Array(size),ink=new Float32Array(gray.length);
+  let sum=0;
+  for(let i=0;i<ink.length;i++){
+   const v=Math.min(1,Math.max(0,(hi-gray[i])/range-.1));
+   xx[i%size]+=v;yy[i/size|0]+=v;sum+=v;ink[i]=v
+  }
+  if(sum<30||sum>size*size*.65)return null;
+  function edge(a,j,step){let m=.012*sum;while((m-=a[j])>0)j+=step;return j}
+  const x0=edge(xx,0,1),x1=edge(xx,159,-1),y0=edge(yy,0,1),y1=edge(yy,159,-1);
+  const w=x1-x0+1,h=y1-y0+1;if(Math.min(w,h)<4)return null;
+  const a=new Float32Array(dim);
+  function add(i,j,f){if(i>=0&&i<12&&j>=0&&j<12)a[1+i+12*j]+=f}
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const k=x+160*y,v=ink[k];if(!v)continue;
+   const px=(x-x0+.5)*12/w-.5,py=(y-y0+.5)*12/h-.5,i=Math.floor(px),j=Math.floor(py),b=px-i,c=py-j;
+   add(i,j,v*(1-b)*(1-c));add(i+1,j,v*b*(1-c));add(i,j+1,v*(1-b)*c);add(i+1,j+1,v*b*c);
+   if(x>0&&x<159&&y>0&&y<159){
+    const dx=ink[k+1]-ink[k-1],dy=ink[k+160]-ink[k-160];
+    a[169+((Math.round(Math.atan2(dy,dx)*12/Math.PI)+12)%12)]+=Math.hypot(dx,dy)
+   }
+  }
+  for(let i=0;i<144;i++){a[145+i%12]+=a[i+1];a[157+(i/12|0)]+=a[i+1]}
+  for(const [p,n]of [[1,144],[145,12],[157,12],[169,12]]){
+   let mass=0;for(let i=p;i<p+n;i++)mass+=a[i];
+   for(let i=p;i<p+n;i++)a[i]=Math.round(Math.sqrt(a[i]*n/(mass||1))*64)
+  }
+  a[0]=128+Math.round(30*Math.log(w/h));
+  return Uint8ClampedArray.from(a)
+ }
+ function views(a,t){
+  const out=[];
+  for(let s=0;s<(t===2?8:2);s++){
+   const b=new Uint8Array(dim),swap=s&4,fx=s&1,fy=s&2;
+   b[0]=swap?Math.min(255,256-a[0]):a[0];
+   for(let j=0;j<12;j++){
+    const v=fy?11-j:j,u=fx?11-j:j;
+    b[145+j]=a[swap?157+u:145+u];b[157+j]=a[swap?145+v:157+v];
+    b[169+j]=a[169+((swap?6:0)+12+(!!fx!==!!fy?-j:j))%12];
+    for(let i=0;i<12;i++){const k=fx?11-i:i;b[1+i+12*j]=a[1+(swap?v+12*k:k+12*v)]}
+   }
+   out.push(b)
+  }
+  return out
+ }
+ function distance(rot,b){
+  let best=Infinity;
+  for(const a of rot){
+   let m=0,p=0,h=0;
+   for(let i=1;i<145;i++)m+=Math.abs(a[i]-b[i]);
+   for(let i=145;i<169;i++)p+=Math.abs(a[i]-b[i]);
+   for(let i=169;i<181;i++)h+=Math.abs(a[i]-b[i]);
+   const d=m/144+p/24+.45*h/12+.34*Math.abs(a[0]-b[0]);
+   if(d<best)best=d
+  }
+  return best
+ }
+ return {describe,views,distance,dim}
+})();
 const DrawingDesk=(()=>{
  const modal=document.createElement('dialog');
  modal.id='lineDesk';modal.setAttribute('aria-labelledby','ldTitle');document.body.append(modal);
  const $=s=>modal.querySelector(s),labels=['전체','배치도','평면도','단면도'];
  const keys=['선의 분포','선 방향','가로·세로 밀도','반복 간격','비례와 여백'];
+ const formNames={
+  2:{L:'선형 배치',B:'양쪽에 방이 있는 복도',R:'반복 단위',U:'열린 중정·꺾인 경계',C:'닫힌 중정·고리',H:'대공간',G:'기둥 격자',Y:'중심 대칭·방사형',O:'원형·곡선',P:'분리된 여러 동',M:'연결된 군집',K:'사선·꺾인 날개',T:'단위 주거·작은 방',N:'중심 코어',F:'개방형 구획',D:'촘촘한 구획',I:'교량·기반 시설',E:'경관·도시 조직'},
+  3:{T:'타워',S:'경사지·테라스',P:'경사 지붕',W:'반복 지붕',H:'큰 경간',A:'아트리움·수직 보이드',V:'들어 올린 매스',D:'지하·절개',B:'교량',M:'여러 동',F:'수평 적층',K:'엇갈린 층',G:'지형',U:'도시 맥락',L:'낮고 긴 매스',O:'아치',R:'경사로'}
+ };
+ let cue='';
+ async function layouts(pack,t){
+  return pack.layouts??=binary('layout'+t).then(buf=>{
+   const h=new DataView(buf),n=h.getUint32(4,true),stride=5+PaperLayout.dim,rows=new Map();
+   if(h.getUint32(0,true)!==0x31504c00+t||!n||buf.byteLength!==8+n*stride)throw Error('layout');
+   for(let i=8;i<buf.byteLength;i+=stride){
+    const id=h.getUint32(i,true).toString(16).padStart(8,'0'),code=String.fromCharCode(h.getUint8(i+4));
+    if(!pack.map.has(id)||rows.has(id)||!(code==='X'||formNames[t][code]))throw Error('layout id');
+    rows.set(id,{code,vec:new Uint8Array(buf,i+5,PaperLayout.dim)})
+   }
+   return rows
+  }).catch(()=>{delete pack.layouts;return null})
+ }
+ function byForm(list,t,gray,table,code){
+  const a=PaperLayout.describe(gray),views=a&&PaperLayout.views(a,t);
+  const rows=list.map(item=>{
+   const entry=table.get(item.u);
+   const d=views&&entry?.vec.some(Boolean)?PaperLayout.distance(views,entry.vec):100;
+   return {item,d,match:entry?.code===code}
+  });
+  const n=rows.length;
+  function norm(key){
+   const vals=rows.map(key),avg=vals.reduce((a,b)=>a+b,0)/n;
+   const sd=Math.sqrt(vals.reduce((sum,v)=>sum+(v-avg)**2,0)/n)+1e-6;
+   return v=>(v-avg)/sd
+  }
+  const shape=norm(x=>x.d),base=norm(x=>x.item.dist),w=views?(t===2?.40:.32):0;
+  for(const row of rows)row.score=(1-w)*base(row.item.dist)+w*shape(row.d)-(row.match?50:0);
+  rows.sort((a,b)=>a.score-b.score);
+  return {results:rows.map(r=>r.item),matched:rows.filter(r=>r.match).length,shape:!!a}
+ }
  const storage='da-drawing-desk-v1',imageURL=new Map(),idx={},packs={};
  let mode='layout',include=false,kind=0,regions=[],part=-1,filters={R:'',O:'',S:''};
  let basket=[],notes={},screen='find',type=2,view=0,query=null,queryUID='',source=null,crop=null,drag=null,
@@ -209,7 +312,7 @@ const DrawingDesk=(()=>{
  const title=u=>btn('detail',esc(by[u].title),'data-uid="'+u+'"','ldName')+'<small>'+label(u)+'</small>';
  function message(text){if($('#ldMsg'))$('#ldMsg').textContent=text}
  function reset(){
-  own++;source=crop=drag=query=null;queryUID='';regions=[];part=-1
+  own++;cue='';source=crop=drag=query=null;queryUID='';regions=[];part=-1
  }
  function open(page){
   ++turn;screen=page;clean();
@@ -225,7 +328,7 @@ const DrawingDesk=(()=>{
   return '<label>도면 유형<select id="ldKind">'+choose(0,'모든 유형',kind)+kinds.map(j=>choose(j,AtlasFragments.names[j]+' 후보',kind)).join('')+'</select></label>'
  }
  function lenses(){
-  return '<div id="ldLenses"><div id="ldKindBox">'+kindSelect()+'</div>'+[['R','담론'],['S','공간 구성'],['O','설계 방법']].map(([a,n])=>
+  return '<div id="ldLenses"><div hidden><label>찾는 형태<select id="ldForm"></select></label></div><div id="ldKindBox">'+kindSelect()+'</div>'+[['R','담론'],['S','공간 구성'],['O','설계 방법']].map(([a,n])=>
     '<label>'+n+'<select data-lens="'+a+'">'+choose('','선택 안 함',filters[a])+Four.keys.filter(k=>k[0]===a).map(k=>choose(k,Four.tag(k),filters[a])).join('')+'</select></label>'
    ).join('')+'</div>'
  }
@@ -238,14 +341,14 @@ const DrawingDesk=(()=>{
    '<div id="ldRegions" class="ldActions"></div><div class="ldActions" id="ldAdjust"></div><p id="ldHelp"></p>'+
    lenses()+'<p id="ldLensHelp"></p>'+
    '<p>이미지는 이 브라우저에서만 처리합니다. 검색 창을 닫거나 작품 상세를 열면 입력 이미지가 지워집니다.</p>'+
-   '<details><summary>어떤 특징을 보나요?</summary><p>공간 연결 그래프는 평면 전체에서 선이 끊기는 위치를 찾아 가장 뚜렷하게 연결된 한 묶음을 비교합니다. 공간마다 연결된 수와 이웃 관계, 다른 공간까지 거치는 단계가 비슷한지 봅니다. 문과 창, 가구를 혼동하거나 비스듬한 벽을 놓칠 수 있습니다. 연결이 비슷하면 순위에 조금 더 반영합니다. 연결을 판독하기 어려운 작품은 기존 검색 점수를 유지합니다.</p><p>평면 연결 학습과 단면 구성 학습은 도면 3,000쌍의 유사성 판정을 바탕으로 비교 기준의 비중을 조정한 실험 기능입니다. 문이나 코어의 위치, 층간 이동 경로는 선만으로 확정하기 어렵습니다. 도면 전체를 기준으로 선택하면 사용할 수 있습니다.</p><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 도면은 이 기기에서 선과 여백을 분석합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
+   '<details><summary>어떤 특징을 보나요?</summary><p>공간 연결 그래프는 평면 전체에서 선이 끊기는 위치를 찾아 가장 뚜렷하게 연결된 한 묶음을 비교합니다. 공간마다 연결된 수와 이웃 관계, 다른 공간까지 거치는 단계가 비슷한지 봅니다. 문과 창, 가구를 혼동하거나 비스듬한 벽을 놓칠 수 있습니다. 연결이 비슷하면 순위에 조금 더 반영합니다. 연결을 판독하기 어려운 작품은 기존 검색 점수를 유지합니다.</p><p>평면 연결 학습과 단면 구성 학습은 도면 3,000쌍의 유사성 판정을 바탕으로 비교 기준의 비중을 조정한 실험 기능입니다. 문이나 코어의 위치, 층간 이동 경로는 선만으로 확정하기 어렵습니다. 도면 전체를 기준으로 선택하면 사용할 수 있습니다.</p><p>같은 종류의 도면에서 선의 방향과 간격, 둘러싸인 여백, 선의 연결과 분산을 함께 봅니다. 닫힌 여백의 크기와 인접 관계, 가늘고 긴 구역의 비중, 수평선의 반복도 비교합니다. </p><p>목록에서 평면도나 단면도를 기준으로 고르면 중정, 복도, 반복되는 층과 단차 같은 공간 구성의 단서도 비교합니다. 직접 올린 평면도와 단면도는 이 기기에서만 분석합니다. ‘공간 구성’에서 ‘선과 공간’을 선택하고 보류 자료와 담론·공간 구성·설계 방법 조건을 해제하면 ‘찾는 형태’가 보입니다. 형태를 지정하면 AI가 해당 형태로 분류한 도면을 우선합니다. 평면은 회전과 반전, 단면은 좌우 반전도 비교합니다. 실의 용도나 출입 가능 여부는 판단하지 않습니다.</p><p>평면도에서는 ‘공간 연결 실험’, 단면도에서는 ‘층과 지형 실험’을 선택해 순위를 비교할 수 있습니다. 실험 모드는 도면 전체가 기준일 때 표시됩니다. 판독이 어려운 쌍은 기존 점수를 유지합니다.</p><p> 도판에 여백으로 나뉜 구역이 보이면 전체와 구역을 각각 비교합니다. 구역에 글이나 사진이 섞일 수 있습니다. 담론과 공간 구성, 설계 방법은 작품 설명의 분류를 참고합니다. 도면 유형은 이미지에서 추정한 후보입니다. 분동형은 떨어진 여러 동, 집합형은 반복 단위가 이어진 모습에 주목합니다. 실제 동선과 구조는 원문에서 확인하세요.</p></details></section>'+
    '<section class="ldOutput"><div class="ldModes" role="group" aria-label="검색 기준">'+[['layout','공간 구성'],['method','설계 방법'],['both','둘 다 닮은 작품']].map(([id,title])=>'<button type="button" data-mode="'+id+'" aria-pressed="'+(mode===id)+'">'+title+'</button>').join('')+'</div><p id="ldReason"></p><div class="ldLine"><h3 id="ldHeading"></h3><select id="ldSort" aria-label="비교할 특징">'+choose('all','선과 공간',sort)+choose('space','공간 특징 강조',sort)+choose('lines','기존 선 비교',sort)+keys.map((k,i)=>choose(i,k,sort)).join('')+'</select></div><div id="ldScope"><label><input type="checkbox" id="ldInclude"> <span></span></label><small></small></div><div id="ldResults" aria-live="polite"></div></section></div>';
   $('.ldModes').onclick=e=>{
    const el=e.target.closest('[data-mode]');if(!el||mode===el.dataset.mode)return;
    mode=el.dataset.mode;update()
   };
   $('#ldInclude').onchange=e=>{include=e.target.checked;update()};
-  $('#ldType').onchange=e=>{include=false;type=+e.target.value;if(!source)part=-1;kind=0;$('#ldKindBox').innerHTML=kindSelect();update()};
+  $('#ldType').onchange=e=>{cue='';include=false;type=+e.target.value;if(!source)part=-1;kind=0;$('#ldKindBox').innerHTML=kindSelect();update()};
   for(const el of modal.querySelectorAll('[data-lens]'))el.onchange=()=>{filters[el.dataset.lens]=el.value;update()};
   $('#ldRegions').onclick=e=>{
    const b=e.target.closest('[data-part]');if(!b)return;
@@ -327,7 +430,7 @@ const DrawingDesk=(()=>{
    const c=document.createElement('canvas');c.width=c.height=1600;
    const g=c.getContext('2d'),s=1600/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*s,h=img.naturalHeight*s;
    g.fillStyle='white';g.fillRect(0,0,1600,1600);g.imageSmoothingQuality='high';g.drawImage(img,(1600-w)/2,(1600-h)/2,w,h);
-   source=c;crop=drag=null;queryUID='';detect();update()
+   cue='';source=c;crop=drag=null;queryUID='';detect();update()
   }catch{if(seq===own)message('이미지를 읽을 수 없습니다. 가로·세로가 64픽셀 이상인 다른 이미지를 선택하세요.')}
  }
  function grayscale(size=160){
@@ -401,6 +504,13 @@ const DrawingDesk=(()=>{
    if(!route)selector.add(new Option('공간 연결 그래프','flow'),1)
   }else{
    route?.remove();if(sort==='flow')sort='all'
+  }
+  const form=$('#ldForm'),canForm=source&&formNames[type]&&mode==='layout'&&sort==='all'&&!include&&!wishes.length;
+  form.closest('div').hidden=!canForm;
+  if(canForm){
+   form.innerHTML=choose('','지정하지 않음',cue)+Object.entries(formNames[type]).map(([k,n])=>choose(k,n,cue)).join('');
+   form.onchange=()=>{cue=form.value;update()};
+   $('#ldHelp').textContent+=' 아래에서 찾고 싶은 형태를 고르면 그 특징이 있는 도면을 먼저 봅니다.'
   }
   selector.value=sort;
   $('#ldInclude').checked=include;
@@ -497,6 +607,16 @@ const DrawingDesk=(()=>{
    }
    if(query||wishes.length){
     list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion);
+    if(canForm&&cue){
+     const table=!unknown&&await layouts(pack,type);
+     if(seq!==turn)return;
+     if(table&&list.length){
+      const ranked=byForm(list,type,gray,table,cue);
+      list=ranked.results;
+      $('#ldReason').textContent=ranked.matched?'‘'+formNames[type][cue]+'’로 분류된 '+fmt(ranked.matched)+'작품을 우선합니다. '+(ranked.shape?'바깥 여백을 줄여 선의 분포와 공간 구성을 비교합니다.':'선과 여백을 기준으로 비교합니다.'):'선택한 형태가 없어 선과 여백으로 비교합니다.';
+      if(!ranked.matched)list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion)
+     }else $('#ldReason').textContent='형태 자료를 읽지 못해 선과 여백으로 비교합니다. 형태를 다시 선택해 주세요.'
+    }
     if(ref&&query===ref&&!ref.flag&&!unknown&&!include&&!kind&&!wishes.length&&mode==='layout'&&sort==='all'&&[2,3].includes(type)){
      const ids=await shortlist(pack,type,q);
      if(seq!==turn)return;
@@ -504,7 +624,7 @@ const DrawingDesk=(()=>{
       const picks=ids.map(id=>list.find(row=>row.u===id));
       if(picks.every(Boolean)){
        list=picks.concat(list.filter(row=>!ids.includes(row.u)));
-       $('#ldReason').textContent='AI가 후보 9개의 도면을 비교해 공간 구성이 가장 닮았다고 판단한 세 작품을 먼저 보여드립니다. 이후에는 선과 여백을 기준으로 보여드립니다.'
+       $('#ldReason').textContent='처음 세 작품은 AI가 도면을 비교해 골랐습니다. 첫 작품은 주된 공간 구성을 한 번 더 비교해 선정했습니다. 이후에는 선과 여백을 기준으로 보여드립니다.'
       }
      }
     }
@@ -645,7 +765,7 @@ const DrawingDesk=(()=>{
   switch(cmd){
    case 'find':case 'board':open(cmd);break;
    case 'close':modal.close();break;
-   case 'clear':reset();kind=0;filters={R:'auto',O:'',S:''};find();break;
+   case 'clear':reset();kind=0;filters={R:'',O:'',S:''};find();break;
    case 'file':$('#ldFile').click();break;
    case 'pick':add(u);break;
    case 'saved':$('#ldQ').value='';match(true);break;

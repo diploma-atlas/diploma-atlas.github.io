@@ -92,6 +92,8 @@
 !/docs/structure.js
 !/docs/flow.js
 !/docs/flow2.bin
+!/docs/layout2.bin
+!/docs/layout3.bin
 !/docs/matches2.bin
 !/docs/matches3.bin
 !/check-flow.cjs

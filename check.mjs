@@ -302,6 +302,18 @@ for(const t of [2,3]){
  }
  assert(shortlist.size===count&&count>0);
  for(const picks of shortlist.values())assert(picks.every(k=>shortlist.has(k)));
+ const form=readFileSync('docs/layout'+t+'.bin');
+ assert.equal(form.readUInt32LE(0),0x31504c00+t);
+ assert.equal(form.readUInt32LE(4),count);
+ assert.equal(form.length,8+186*count);
+ const remaining=new Set(shortlist.keys());
+ let usable=0;
+ for(let j=8;j<form.length;j+=186){
+  assert(remaining.delete(form.readUInt32LE(j).toString(16).padStart(8,'0')));
+  assert((t===2?'LBRUCHGYOPMKTNFDIEX':'TSPWHAVDBMFKGULORX').includes(String.fromCharCode(form[j+4])));
+  if(form.subarray(j+5,j+186).some(Boolean))usable++
+ }
+ assert(!remaining.size&&usable>count*.85);
  console.log('Drawing shortlist',t,count)
 }
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
