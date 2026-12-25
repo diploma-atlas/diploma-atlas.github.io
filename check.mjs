@@ -20,7 +20,7 @@ assert([...gallery.values()].every(Boolean),'Missing introduction preview');
 const thumbnails='const TourImages='+JSON.stringify([...gallery])+';\n';
 if(process.argv.includes('--update'))writeFileSync('docs/tour-images.js',thumbnails);
 else assert(readFileSync('docs/tour-images.js','utf8')===thumbnails,'Run node check.mjs --update');
-const allowed=readFileSync('.gitignore','utf8').split('\n').filter(s=>s.startsWith('!/docs/')&&s.length>7&&!s.slice(7).includes('/')).map(s=>s.slice(7)).sort();
+const allowed=readFileSync('.gitignore','utf8').split(/\r?\n/).filter(s=>s.startsWith('!/docs/')&&s.length>7&&!s.slice(7).includes('/')).map(s=>s.slice(7)).sort();
 assert.deepEqual(readdirSync('docs').sort(),[...allowed,'boards','plates'].sort());
 const hash=createHash('sha256');
 for(const f of allowed){
@@ -314,6 +314,22 @@ for(const t of [2,3]){
   if(form.subarray(j+5,j+186).some(Boolean))usable++
  }
  assert(!remaining.size&&usable>count*.85);
+ const vision=readFileSync('docs/vision'+t+'.bin');
+ const ny=t===2?66:65,header=16+4*(373*162+160* (ny+1)+ny);
+ assert.equal(vision.readUInt32LE(0),0x16470000+t);
+ assert.equal(vision.readUInt32LE(4),count);
+ assert.equal(vision.readUInt32LE(8),160);
+ assert.equal(vision.readUInt32LE(12),ny);
+ assert.equal(vision.length,header+244*count);
+ for(let i=16;i<header;i+=4)assert(Number.isFinite(vision.readFloatLE(i)));
+ const seenKeys=new Set(shortlist.keys());
+ let structural=0;
+ for(let i=header;i<vision.length;i+=244){
+  assert(seenKeys.delete(vision.readUInt32LE(i).toString(16).padStart(8,'0')));
+  if(vision.subarray(i+4,i+196).some(Boolean))structural++
+ }
+ assert(!seenKeys.size&&structural>=count-1);
+ console.log('Geometry and learned projection',t,structural);
  console.log('Drawing shortlist',t,count)
 }
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);

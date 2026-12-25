@@ -1,6 +1,240 @@
 // Drawing search and comparison. Only pre-built catalogue assets are requested.
 // Mass distribution inside the ink bounds, independently of page margins.
 // A descriptor never includes file names, text or the user's pixels.
+// 160px line drawing descriptor. Proxies capture geometry at thumbnail scale.
+// A graph vertex is a free-space core. An edge is a narrow unblocked passage.
+// These are not asserted to be surveyed rooms or confirmed structural elements.
+const Geometry16=(()=>{
+ const N=160,L=N*N,D=[-1,1,-N,N],dim=192;
+ function describe(gray,t){
+  const out=new Uint8Array(dim),p=t===2;
+  if(gray.length!==L)throw Error('Expected 160x160 gray pixels');
+  const h=new Uint32Array(256);
+  for(let i=0;i<L;i++)h[gray[i]]++;
+  const q=v=>{let k=L*v;for(let i=0;i<256;i++)if((k-=h[i])<=0)return i;return 255};
+  const white=q(.94),dark=q(.015),span=white-dark;
+  if(span<10)return out;
+  const cut=white-.27*span, ink=new Uint8Array(L),cols=new Uint8Array(L),line=new Uint8Array(L),queue=new Int32Array(L);
+  for(let i=N;i<L-N;i++)if(i%N>0&&i%N<N-1&&gray[i]<=cut)ink[i]=1;
+  // Suppress isolated glyphs and dust. Save compact dark objects as column candidates.
+  let count=0,num=0,buttons=0,largest=0;
+  const xs=new Uint32Array(N),ys=new Uint32Array(N);
+  for(let i=N;i<L-N;i++)if(ink[i]===1){
+   queue[0]=i;ink[i]=2;
+   let end=1,x0=N,x1=0,y0=N,y1=0,m=0;
+   for(let a=0;a<end;a++){
+    const j=queue[a],x=j%N,y=j/N|0;
+    x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);m+=white-gray[j];
+    for(let k=j-N;k<=j+N;k+=N)for(let z=k-1;z<=k+1;z++)if(ink[z]===1){queue[end++]=z;ink[z]=2}
+   }
+   const w=x1-x0+1,b=y1-y0+1;
+   if(Math.max(w,b)<7&&end<24){
+    if(end>=3&&end>=.68*w*b&&Math.max(w,b)<=2*Math.min(w,b)&&m/end>span*.62){
+     cols[((y0+y1)>>1)*N+((x0+x1)>>1)]=1;buttons++;
+    }
+    for(let a=0;a<end;a++)ink[queue[a]]=0;
+   }else{
+    count+=end;num++;largest=Math.max(largest,end);
+    for(let a=0;a<end;a++){const j=queue[a];xs[j%N]++;ys[j/N|0]++}
+   }
+  }
+  if(count<40)return out;
+  function edge(a,k,step){let r=count*.009;while((r-=a[k])>0)k+=step;return k}
+  const x0=edge(xs,0,1),y0=edge(ys,0,1),x1=edge(xs,N-1,-1),y1=edge(ys,N-1,-1);
+  const w=x1-x0+1,b=y1-y0+1,area=w*b,top=y0*N+x0;
+  if(Math.min(w,b)<5)return out;
+  const flip=p&&b>w, X=flip?b:w,Y=flip?w:b;
+  const put=(i,v)=>out[i]=Math.round(255*Math.min(1,Math.max(0,v||0)));
+  const dist=new Uint8Array(L),acc=new Float32Array(100),runs=new Float32Array(16);
+  const sx=new Float32Array(N),sy=new Float32Array(N);
+  let mass=0,corners=0,dense=0,struts=0,open=0;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const i=y*N+x;
+   if(!ink[i]){
+    dist[i]=Math.min(x===x0?220:dist[i-1],y===y0?220:dist[i-N])+1;
+    continue;
+   }
+   const v=ink[i-N]&&ink[i+N],u=ink[i-1]&&ink[i+1];
+   if(v&&u)dense++;
+   if(v&&!!ink[i-1]!==!!ink[i+1]||u&&!!ink[i-N]!==!!ink[i+N])corners++;
+   // Axis and diagonal runs. Long continuous runs get more weight.
+   for(let a=0;a<4;a++){
+    const step=a===0?1:a===1?N:a===2?N+1:N-1;
+    if(ink[i-step])continue;
+    let end=i+step,len=1;
+    while(ink[end]){len++;end+=step}
+    if(len<4)continue;
+    const axis=a>1?2:(flip?1-a:a);
+    const bin=len<8?0:len<16?1:len<32?2:len<64?3:4;
+    runs[axis*5+bin]+=len;
+    if(a<2&&len>9)for(let z=1;z<=5&&!ink[end];z++)if(ink[end+step*z]&&ink[end+step*(z+1)]&&ink[end+step*(z+2)]){open++;break}
+    for(let z=i;z<end;z+=step)line[z]=Math.max(line[z],bin+1);
+   }
+  }
+  let free=0,maxDist=0,deep=0,mean=0,incol=0;
+  for(let y=y1;y>=y0;y--)for(let x=x1;x>=x0;x--){
+   const i=y*N+x,rx=flip?y-y0:x-x0,ry=flip?x-x0:y-y0;
+   if(cols[i])incol++;
+   if(ink[i]){
+    const v=(.32+.19*line[i])*(.5+.5*Math.min(1,(white-gray[i])/span));
+    acc[(8*ry/Y|0)*8+(8*rx/X|0)]+=v;sx[rx]+=v;sy[ry]+=v;mass+=v;
+    if(line[i]>=2)struts++;
+   }else{
+    const a=dist[i]=Math.min(dist[i],x===x1?220:dist[i+1]+1,y===y1?220:dist[i+N]+1);
+    const r=Math.min(a,16);
+    free++;mean+=r;deep+=a>=6;maxDist=Math.max(maxDist,a);
+    acc[64+(6*ry/Y|0)*6+(6*rx/X|0)]+=r;
+   }
+  }
+  for(let i=0;i<64;i++)put(i,Math.sqrt(acc[i]/(mass||1)*19));
+  for(let i=64;i<100;i++)put(i,Math.sqrt(acc[i]*3/area));
+  put(100,X/(X+Y));put(101,Math.sqrt(count/area));put(102,largest/count);put(103,Math.log1p(num)/5);
+  put(104,Math.log1p(incol)/4);put(105,dense/count);put(106,Math.sqrt(corners/count));put(107,struts/count);
+  put(108,mean/(free||1)/10);put(109,maxDist/36);put(110,deep/area);put(111,Math.log1p(open)/5);
+  function profile(a,n,off){
+   let peak=0,entropy=0,bands=0,above=false;
+   for(let i=0;i<n;i++){
+    let v=a[i]/(mass||1);peak=Math.max(peak,v);if(v>0)entropy-=v*Math.log(v);
+    const hit=v*n>1.7;
+    if(hit&&!above)bands++;above=hit;
+   }
+   put(112+off,Math.sqrt(peak));put(114+off,Math.sqrt(Math.max(0,1-entropy/Math.log(n))));
+   put(116+off,Math.log1p(bands)/3.5);
+   let best=0;
+   // Translational repetition at normalized offsets.
+   for(let j=1;j<=12;j++){
+    const k=Math.max(1,Math.round(j*n/20));
+    let r=0,e=0;
+    for(let i=k;i<n;i++){r+=a[i]*a[i-k];e+=a[i]**2+a[i-k]**2}
+    const c=2*r/(e||1);put(120+12*off+j-1,c);if(j>2)best=Math.max(best,c);
+   }
+   put(118+off,best)
+  }
+  profile(sx,X,0);profile(sy,Y,1);
+  for(let j=0;j<15;j++)put(144+j,Math.sqrt(runs[j]/count));
+  put(159,(runs[5]+runs[6]+runs[7]+runs[8]+runs[9])/(runs.slice(0,10).reduce((a,b)=>a+b,0)||1));
+  // Two clearance thresholds split rooms and detect larger courts.
+  const label=new Int32Array(L);
+  for(let threshold=2;threshold<=4;threshold+=2){
+   const off=threshold===2?160:176;label.fill(0);
+   let n=0,size=0,inside=0,largest=0,innerMax=0,ext=0;
+   const sizes=[0],border=[false];
+   for(let y=y0;y<=y1;y++)for(let i=y*N+x0;i<=y*N+x1;i++)if(dist[i]>=threshold&&!label[i]){
+    label[i]=++n;queue[0]=i;
+    let end=1,touch=false;
+    for(let a=0;a<end;a++){
+     const j=queue[a],x=j%N;
+     if(x===x0||x===x1||j<top+w||j>=y1*N)touch=true;
+     for(let k=0;k<4;k++){
+      const z=j+D[k];
+      if(dist[z]>=threshold&&!label[z]){label[z]=n;queue[end++]=z}
+     }
+    }
+    if(end<4){for(let a=0;a<end;a++)label[queue[a]]=-1;n--;continue}
+    sizes.push(end);border.push(touch);largest=Math.max(largest,end);
+    if(touch)ext++;else{inside+=end;innerMax=Math.max(innerMax,end)}
+    size+=end;
+   }
+   let tail=0;
+   for(let j=top;j<=y1*N+x1;j++)if(label[j]>0)queue[tail++]=j;
+   const deg=new Uint16Array(n+1),edges=new Set();let outer=0;
+   for(let a=0;a<tail;a++){
+    const j=queue[a],u=label[j];
+    for(let k=0;k<4;k++){
+     const z=j+D[k],v=label[z];if(!dist[z]||v===u)continue;
+     if(v<=0){label[z]=u;queue[tail++]=z;continue}
+     if(u<v){
+      const key=u*L+v;if(edges.has(key))continue;
+      edges.add(key);deg[u]++;deg[v]++;if(border[u]!==border[v])outer++;
+     }
+    }
+   }
+   let high=0,isolated=0,ends=0,hub=0,small=0,large=0;
+   for(let i=1;i<=n;i++){
+    high=Math.max(high,deg[i]);isolated+=deg[i]===0;ends+=deg[i]===1;hub+=deg[i]>=3;
+    small+=sizes[i]<area*.005;large+=sizes[i]>area*.04;
+   }
+   const den=n||1;
+   [Math.log1p(n)/5,ext/den,size/area,inside/area,largest/area,innerMax/area,
+    Math.log1p(edges.size)/5,outer/(edges.size||1),edges.size/den/2,high/10,
+    isolated/den,ends/den,hub/den,small/den,large/den,tail/area].forEach((v,j)=>put(off+j,v));
+  }
+  return out;
+ }
+ return {dim,describe};
+})();
+// On-device form and feature inference. Network input consists only of image descriptors.
+const DrawingVision=(()=>{
+ function parse(buf,t,table){
+  const h=new DataView(buf),n=h.getUint32(4,true),nh=h.getUint32(8,true),ny=h.getUint32(12,true);
+  const nf=373,codes=t===2?'LBRUCHGYOPMKTNFDIE':'TSPWHAVDBMFKGULOR';
+  if(h.getUint32(0,true)!==0x16470000+t||n!==table.size||nh!==160||ny!==48+codes.length||
+     buf.byteLength!==16+4*(nf*(2+nh)+nh*(1+ny)+ny)+244*n)throw Error('vision size');
+  let pos=16;
+  function floats(len){const a=new Float32Array(buf,pos,len);pos+=4*len;if(!a.every(Number.isFinite))throw Error('weights');return a}
+  const avg=floats(nf),inv=floats(nf),W=floats(nh*nf),B=floats(nh),V=floats(nh*ny),C=floats(ny),rows=new Map();
+  for(let i=0;i<n;i++,pos+=244){
+   const uid=h.getUint32(pos,true).toString(16).padStart(8,'0');
+   if(rows.has(uid)||!table.has(uid))throw Error('vision key');
+   rows.set(uid,{geom:new Uint8Array(buf,pos+4,192),latent:new Int8Array(buf,pos+196,48)})
+  }
+  function project(g,p){
+   const a=Float32Array.from(avg,(v,i)=>Math.max(-4,Math.min(4,((i<192?g[i]:p[i-192])-v)*inv[i])));
+   function dense(x,w,b,relu){
+    const y=new Float32Array(b);
+    for(let j=0,l=0;j<y.length;j++){
+     let v=y[j];for(let k=0;k<x.length;k++)v+=x[k]*w[l++];
+     y[j]=relu?Math.max(0,v):v
+    }
+    return y
+   }
+   return dense(dense(a,W,B,true),V,C,false)
+  }
+  return {rows,project,codes}
+ }
+ function diff(g,b,t){
+  let best=Infinity;
+  for(let i=0;i<(t===2?4:2);i++){
+   let v=0;
+   for(let j=0;j<64;j++)v+=Math.abs(g[j]-b[j^((i&1?7:0)+(i&2?56:0))]);
+   let k=0;for(let y=0;y<6;y++)for(let x=0;x<6;x++)k+=Math.abs(g[64+6*y+x]-b[64+6*(i&2?5-y:y)+(i&1?5-x:x)]);
+   best=Math.min(best,v/64+.6*k/36)
+  }
+  let v=0,h=0;for(let i=100;i<160;i++)v+=Math.abs(g[i]-b[i]);
+  for(let i=160;i<192;i++)h+=Math.abs(g[i]-b[i]);
+  return [best,v/60,h/32]
+ }
+ function rank(list,t,gray,table,model,code){
+  const g=Geometry16.describe(gray,t),a=PaperLayout.describe(gray);
+  if(!a||!g?.some(Boolean))return null;
+  const views=PaperLayout.views(a,t),q=model.project(g,a);
+  const out=[],avg=new Float64Array(6),sd=new Float64Array(6);
+  let matches=0;
+  for(const item of list){
+   const f=table.get(item.u),b=model.rows.get(item.u);
+   if(!b||!f)return null;
+   const match=code&&f.code===code;
+   if(match)matches++;
+   const paper=f.vec.some(Boolean)?PaperLayout.distance(views,f.vec):100;
+   let dot=0;for(let j=0;j<48;j++)dot-=q[j]*b.latent[j];
+   const values=[item.dist,paper,...diff(g,b.geom,t),dot];
+   for(let j=0;j<6;j++){avg[j]+=values[j];sd[j]+=values[j]**2}
+   const hint=q[48+model.codes.indexOf(f.code)]*(f.code==='X'?0:1);
+   out.push({item,values,hint,match,ok:b.geom.some(Boolean)})
+  }
+  for(let j=0;j<6;j++){avg[j]/=list.length;sd[j]=Math.sqrt(Math.max(0,sd[j]/list.length-avg[j]**2))+1e-6}
+  const weights=t===2?[.12,.16,.16,.13,.08,.35]:[.14,.15,.17,.14,.06,.34];
+  for(const r of out){
+   let score=0;
+   for(let j=0;j<6;j++)score+=weights[j]*(r.values[j]-avg[j])/sd[j];
+   r.score=score-(r.match?50:0)-(code?0:.92*r.hint)+(r.ok?0:5)
+  }
+  out.sort((a,b)=>a.score-b.score);
+  return {results:out.map(r=>r.item),matched:matches,shape:true}
+ }
+ return {parse,rank}
+})();
+
 const PaperLayout=(()=>{
  const size=160,dim=1+144+24+12;
  function describe(gray){
@@ -505,12 +739,21 @@ const DrawingDesk=(()=>{
   }else{
    route?.remove();if(sort==='flow')sort='all'
   }
-  const form=$('#ldForm'),canForm=source&&formNames[type]&&mode==='layout'&&sort==='all'&&!include&&!wishes.length;
+  const supportsVision=source&&formNames[type]&&mode==='layout'&&!include&&!wishes.length;
+  const optionVision=selector.querySelector('option[value="vision"]');
+  if(supportsVision){
+   if(!optionVision)selector.add(new Option('공간 조직 비교 · 실험','vision'),1)
+  }else{
+   optionVision?.remove();
+   if(sort==='vision')sort='all'
+  }
+  const useVision=supportsVision&&sort==='vision';
+  const form=$('#ldForm'),canForm=supportsVision&&(sort==='all'||useVision);
   form.closest('div').hidden=!canForm;
   if(canForm){
    form.innerHTML=choose('','지정하지 않음',cue)+Object.entries(formNames[type]).map(([k,n])=>choose(k,n,cue)).join('');
    form.onchange=()=>{cue=form.value;update()};
-   $('#ldHelp').textContent+=' 아래에서 찾고 싶은 형태를 고르면 그 특징이 있는 도면을 먼저 봅니다.'
+   $('#ldHelp').textContent+=' 찾는 형태를 지정하거나 비교 기준에서 ‘공간 조직 비교 · 실험’을 고를 수 있습니다.'
   }
   selector.value=sort;
   $('#ldInclude').checked=include;
@@ -606,15 +849,27 @@ const DrawingDesk=(()=>{
     results.textContent='도면을 선택하거나 공간 구성에서 기준작을 골라 주세요.';return
    }
    if(query||wishes.length){
-    list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion);
-    if(canForm&&cue){
+    const metric=useVision?'all':sort;
+    list=DrawingRelations.rank(list,query,type,mode,metric,wishes,u=>Four.tags(u),AtlasFusion);
+    if(canForm&&(cue||useVision)){
      const table=!unknown&&await layouts(pack,type);
      if(seq!==turn)return;
      if(table&&list.length){
-      const ranked=byForm(list,type,gray,table,cue);
-      list=ranked.results;
-      $('#ldReason').textContent=ranked.matched?'‘'+formNames[type][cue]+'’로 분류된 '+fmt(ranked.matched)+'작품을 우선합니다. '+(ranked.shape?'바깥 여백을 줄여 선의 분포와 공간 구성을 비교합니다.':'선과 여백을 기준으로 비교합니다.'):'선택한 형태가 없어 선과 여백으로 비교합니다.';
-      if(!ranked.matched)list=DrawingRelations.rank(list,query,type,mode,sort,wishes,u=>Four.tags(u),AtlasFusion)
+      let model=null;
+      if(useVision){
+       $('#ldReason').textContent='도면의 공간 구성을 비교하고 있습니다.';
+       pack.vision??=binary('vision'+type).then(b=>DrawingVision.parse(b,type,table)).catch(()=>{delete pack.vision;return null});
+       model=await pack.vision;
+       if(seq!==turn)return
+      }
+      const result=model&&DrawingVision.rank(list,type,gray,table,model,cue);
+      const ranked=result||(cue&&byForm(list,type,gray,table,cue));
+      if(ranked&&(!cue||ranked.matched))list=ranked.results;
+      const lead=!cue?'':ranked.matched?'‘'+formNames[type][cue]+'’로 분류된 '+fmt(ranked.matched)+'작품을 우선합니다. ':'선택한 형태가 없어 선과 여백으로 비교합니다. ';
+      const note=result?'굵은 선과 빈 공간의 연결을 추정합니다. 실제 벽과 동선은 원본을 확인해 주세요.':
+       useVision?(model?'구조를 판독하기 어려워 기본 비교로 표시합니다.':'공간 조직 자료를 읽지 못해 기본 비교로 표시합니다. 다른 기준을 골랐다가 다시 시도해 주세요.'):
+       ranked?.shape?'바깥 여백을 줄여 선의 분포와 공간 구성을 비교합니다.':'선과 여백을 기준으로 비교합니다.';
+      $('#ldReason').textContent=lead+(cue&&!ranked.matched?'':note)
      }else $('#ldReason').textContent='형태 자료를 읽지 못해 선과 여백으로 비교합니다. 형태를 다시 선택해 주세요.'
     }
     if(ref&&query===ref&&!ref.flag&&!unknown&&!include&&!kind&&!wishes.length&&mode==='layout'&&sort==='all'&&[2,3].includes(type)){
