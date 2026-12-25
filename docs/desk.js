@@ -504,7 +504,7 @@ const DrawingDesk=(()=>{
       const picks=ids.map(id=>list.find(row=>row.u===id));
       if(picks.every(Boolean)){
        list=picks.concat(list.filter(row=>!ids.includes(row.u)));
-       $('#ldReason').textContent='첫 세 작품은 도면 전체의 형태와 구역별 공간 구성을 함께 비교합니다. 이후에는 선과 여백을 기준으로 보여드립니다.'
+       $('#ldReason').textContent='AI가 후보 9개의 도면을 비교해 공간 구성이 가장 닮았다고 판단한 세 작품을 먼저 보여드립니다. 이후에는 선과 여백을 기준으로 보여드립니다.'
       }
      }
     }
