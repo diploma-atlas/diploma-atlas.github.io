@@ -3161,7 +3161,7 @@ async function init(){
  let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;for(const r of all)if(r.grade){if(!selections.has(r.id))selections.set(r.id,[]);selections.get(r.id).push(r)}
  for(const group of selections.values())group.sort((a,b)=>gradeKeys.indexOf(a.grade)-gradeKeys.indexOf(b.grade));
  by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
- await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();DrawingDesk.init();startMap()
+ await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();DrawingDesk.init();Folio.init();startMap()
 }
 
 let netMetric='n',netPreview='';
@@ -3623,7 +3623,7 @@ function details(r,lens='',history=[]){
  branchInfo(r)+detailOfProbe(r)+'<h3>'+(target?'설계에서 읽은 단서':'분류 근거')+'</h3>'+(r.codes?join([...r.codes],k=>infoRow(T[k][0],(r.evidence[k]||[]).join(', ')))+'<div id="roleCoordinates">'+roleCoordinates(r)+'</div>':'<p>'+(Boards[r.uid]?.pending?'공개 자료를 확인했습니다. 담론 판독 전까지 지도와 담론 통계에는 포함되지 않습니다.':r.words?'대범주를 판별할 표현이 충분하지 않습니다.':'본문을 확인하지 못해 분류를 보류했습니다.')+'</p>')+
  (D.hold[r.uid]?'<h3>검증 표본의 독립 판독</h3><p>'+esc(D.hold[r.uid].reason)+'</p><p>'+[...D.hold[r.uid].codes].map(k=>T[k]?.[0]).join(' · ')+'</p>':'')+
  (comparable?'':'<p>공통점을 비교할 분류 근거가 부족합니다.</p>'))
- organizeWork(r);bindWorkMedia(r);Discover.workTools(r);DrawingDesk.work(r);
+ organizeWork(r);bindWorkMedia(r);Discover.workTools(r);DrawingDesk.work(r);Folio.work(r);
  if(comparable){
   showPeers(r,lens,history);
  }
@@ -3654,13 +3654,13 @@ function go(k){
  const returning=k==='map'&&(tab!=='map'||surveys());
  stopDesignSky();leaveSurvey();familyWatch.disconnect();Discover.dispose();archiveObserver?.disconnect();archiveObserver=null;unthread();clearStars();stopTies();netPreview='';if(tab=='map'){stopFlat();halt3()}
  stop();closeDrawer();tab=k;filters(false);window.scrollTo(0,0);
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.dataset.go==(['mix','lineage','taste'].includes(tab)?'discover':tab)))
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('current',b.dataset.go==(['mix','lineage','taste'].includes(tab)?'discover':tab==='library'?'saved':tab)))
  document.body.classList.toggle('onmap',k=='map');if(k=='map'){deferOrbit3(0);openMap();filtered('restore');
   // Reuse only the clockwise reveal. A return never opens the welcome dialog.
   if(returning&&mode==='land'&&regions&&!reduce){dawn=-1;requestPaint()}
   return}
  id('mapPage').hidden=true;id('other').hidden=false;
- if(k=='trend')trend();if(k=='list')archive();if(k=='personal')personalPage();if(['discover','saved','taste','gravity','mix','lineage'].includes(k))Discover.render()
+ if(k=='trend')trend();if(k=='list')archive();if(k=='personal')personalPage();if(['discover','saved','taste','gravity','mix','lineage','library'].includes(k))Discover.render()
 }
 const fiveYearWindows=[['a','2021–2025'],['b','2022–2026']];
 const activeWindow=()=>fiveYearWindows.some(([key])=>key===f.year);
@@ -3830,7 +3830,7 @@ function libraryMatch(r){
 }
 function archive(){
  if(f.source!=='GSD')libraryView='';
- html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div>'+DrawingDesk.toolbar()+'<div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론, 설계 특징 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+referenceFilters()+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
+ html('other',(D.audit?.probes[f.pool]?'<button class="txlink" data-probes="1">세부 분류로 돌아가기</button><p class="note">'+esc(poolName())+'</p>':'')+'<div class="row"><h2>작품 보기</h2><button class="secondary" data-csv="1">CSV 저장</button></div>'+DrawingDesk.toolbar()+'<div id="referenceIntent"></div><div class="filters"><input type="search" id="q" value="'+esc(listQuery)+'" placeholder="작품명, 설계자, 학교, 담론, 설계 특징 검색" aria-label="작품 검색어">'+select('source','전체 기관',Object.entries(S))+archiveYear()+select('degree','전체 과정',uniq(all.map(r=>r.level)).map(v=>[v,v]))+select('topic','전체 담론',K.map(k=>[k,T[k][0]]).concat([['none','미분류'],['GI','전용 · 연결'],['GIA','전용 · 연결 · 공동 이용']]))+referenceFilters()+(D.audit?.probes[f.pool]?select('pool','전체 표본',[...pools.slice(1),[f.pool,poolName()]]):'')+'<button class="quiet" data-reset="1">초기화</button></div>'+gradeBar()+periodOptions()+(f.source==='KIA'?kiaNote:f.source==='GSD'?'<p class="note">공식 전시와 수상작, 하버드 도서관의 학위 자료를 모았습니다. 이번에 추가한 '+all.filter(r=>r.source==='GSD'&&Boards[r.uid]?.added).length+'작품은 담론 판독 전이며 현재 지도와 통계에서는 제외합니다. <span class="librarySwitch"><button class="txlink" data-library="">전체 GSD</button><button class="txlink" data-library="new">신규 작품</button><button class="txlink" data-library="plates">도판 있는 작품</button></span></p>':'')+archiveTools()+skyGuide()+'<div id="results"></div>')
  if(new URLSearchParams(location.search).get('view')==='list'){
   const u=new URL(location.href);
   for(const k of ['pool','source'])f[k]?u.searchParams.set(k,f[k]):u.searchParams.delete(k);
@@ -3846,7 +3846,7 @@ function archive(){
   }
  }
  id('referenceFilter').onchange=e=>{limit=50;referenceFilter=e.target.value;results()};
- id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results();DrawingDesk.initial()
+ id('q').oninput=e=>{limit=50;listQuery=e.target.value;results()};results();Folio.archive();DrawingDesk.initial()
 }
 const archiveKey='diploma-atlas.archive.layout';
 let archiveLayout='list',archiveObserver;
@@ -3962,7 +3962,7 @@ function updateStageCounts(){
 }
 function results(){
  updateStageCounts();
- const a=searchIn(rows,listQuery).filter(libraryMatch);html('listcount',fmt(a.length)+'작품'+(f.pool&&!gradeKeys.includes(f.pool)&&!D.audit?.probes[f.pool]?'　'+esc(poolName()):'')+(f.school?'　'+esc(f.school):''));
+ const a=searchIn(rows,listQuery).filter(libraryMatch);Folio.setRows(a);html('listcount',fmt(a.length)+'작품'+(f.pool&&!gradeKeys.includes(f.pool)&&!D.audit?.probes[f.pool]?'　'+esc(poolName()):'')+(f.school?'　'+esc(f.school):''));
  archiveObserver?.disconnect();archiveObserver=null;
  const root=id('results'),grid=archiveLayout==='grid';
  root.className=grid?'printGrid':'projectlist';
@@ -5276,7 +5276,7 @@ function drawGridLabels(project,reveal,used){
 
 document.addEventListener('DOMContentLoaded',startAtlas,{once:true});
 function startAtlas(){
-init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(['discover','saved','taste','personal','mix'].includes(v))go(v);else if(v==='gravity'){const u=new URLSearchParams(location.search).get('id');Discover.open(u)}else if(v==='cinema')startCinema();else if(v==='intro')startCinema(true);else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
+init().then(()=>{let v=new URLSearchParams(location.search).get('view');if(['discover','saved','library','taste','personal','mix'].includes(v))go(v);else if(v==='gravity'){const u=new URLSearchParams(location.search).get('id');Discover.open(u)}else if(v==='cinema')startCinema();else if(v==='intro')startCinema(true);else if(v==='common'||v==='lineage'){const code=new URLSearchParams(location.search).get('id');openFamily(by[code]||D.rows.find(d=>d.id===code&&d.main)||all.find(d=>d.main&&d.year==2024&&peerTags(d).length>=5))}else if(v==='trend')go('trend');else if(v==='drift'){sub='drift';const q=new URLSearchParams(location.search);driftAnchor=K.includes(q.get('with'))?q.get('with'):'';driftPick=K.includes(q.get('topic'))?q.get('topic'):'D';go('trend')}else if(v==='work'){
  const code=new URLSearchParams(location.search).get('id'),r=by[code]||D.rows.find(d=>d.id===code&&d.main);if(r){const pick=landing.get('compare');if(pick)openReference(r,pick,landing.get('with'));else details(r)}
 }else if(v=='branches'){const k=new URLSearchParams(location.search).get('topic');mapBranch(K.includes(k)?k:'G',true)}else if(['source','degree','probes','check'].includes(v)){sub=v;go('trend')}else if(v==='list'){const query=new URLSearchParams(location.search),pool=query.get('pool'),source=query.get('source');if(Object.hasOwn(S,source))f.source=source;if(pool&&pools.some(([k])=>k===pool))f.pool=pool;if(f.pool||f.source)filtered();listQuery=new URLSearchParams(location.search).get('q')||'';go(v)}else if(v==='xy'){const lens=new URLSearchParams(location.search).get('lens');if(Object.hasOwn(lensNames,lens))curve=lens;setMode(v)}else if(['split','net'].includes(v))showSurvey(v);else if(v==='stack')setMode(v)}).catch(e=>{id('loading').hidden=false;html('loading','데이터를 읽지 못했습니다. <a href="guide.html">지도 소개 보기</a>');console.error(e)})
 }

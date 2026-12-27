@@ -278,6 +278,16 @@ assert(m.start_url==='./'&&m.scope==='./');
 {
  const catalog=readFileSync('docs/plates.bin'),files=new Set(readdirSync('docs/plates'));
  assert.equal(catalog.toString('ascii',0,4),'PLT8');
+ const regions=Object.entries(JSON.parse(read('regions.json')));
+ assert(regions.length>0);
+ for(const [id,boxes] of regions){
+  assert(files.has(id+'.webp')&&Array.isArray(boxes)&&boxes.length>=2,id);
+  for(const box of boxes){
+   const [x,y,w,h]=box;
+   assert(box.length===4&&box.every(Number.isInteger)&&x>=0&&y>=0&&w>0&&h>0&&x+w<=1000&&y+h<=1000,id)
+  }
+ }
+ console.log('Zoom regions',regions.length,regions.reduce((n,[,boxes])=>n+boxes.length,0));
  assert.equal((catalog.length-4)%9,0);
  let size=0;
  for(let p=4;p<catalog.length;p+=9){
@@ -302,6 +312,20 @@ for(const t of [2,3]){
  }
  assert(shortlist.size===count&&count>0);
  for(const picks of shortlist.values())assert(picks.every(k=>shortlist.has(k)));
+ const experiment=JSON.parse(read('explore19-'+t+'.json'));
+ const keys=experiment.elements.map(x=>x.id);
+ assert(keys.length===5&&new Set(keys).size===5&&keys[0]==='all');
+ assert(experiment.elements.every(x=>typeof x.label==='string'&&x.label.trim()));
+ const rows=experiment.queries;
+ assert(Object.keys(rows).length>count*.9);
+ for(const [q,groups] of Object.entries(rows)){
+  assert(shortlist.has(q)&&Object.keys(groups).length===keys.length);
+  for(const k of keys){
+   const ids=groups[k];
+   assert(Array.isArray(ids)&&ids.length<=5&&ids.every(uid=>Object.hasOwn(rows,uid)));
+   assert(new Set([q,...ids].map(x=>atlasWorks.get(x))).size===ids.length+1);
+  }
+ }
  const form=readFileSync('docs/layout'+t+'.bin');
  assert.equal(form.readUInt32LE(0),0x31504c00+t);
  assert.equal(form.readUInt32LE(4),count);
@@ -334,7 +358,7 @@ for(const t of [2,3]){
 }
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
 for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read('atlas.js').includes(score)&&readFileSync('docs/'+score).length>100000);
-for (const file of ['tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
+for (const file of ['folio.js','folio.css','intent.js','intent.css','library.js','library.css','tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
 execFileSync(process.execPath,['check-discovery.mjs']);
 execFileSync(process.execPath,['check-axes.mjs']);
 execFileSync(process.execPath,['check-recommend.mjs']);

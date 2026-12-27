@@ -195,3 +195,9 @@ html:has(#lineDesk[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){#lineDesk .ldFlowGraph{transition:none}}
 #ldTitle .ldBeta{font-size:clamp(12px,.32em,16px);font-weight:500;line-height:1.2;color:#ff9979;vertical-align:middle;letter-spacing:-.02em;white-space:nowrap}
 @media(max-width:460px){.ldBar>div{column-gap:12px}.ldBar #ldTitle{white-space:nowrap;font-size:clamp(18px,5.3vw,24px)}}
+
+#ldElementBox{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;font-size:14px;color:#ffa689;margin:0 0 24px}
+#lineDesk #ldElement{min-width:0;max-width:100%;color:#f0f3f9}
+#ldResults .ldNoPicks{grid-column:1/-1;color:var(--pale);line-height:1.65;font-size:14px}
+#ldResults .ldNoPicks button{display:block}
+@media(max-width:460px){#lineDesk .ldLine #ldSort:has(option[value="explore19"]){width:100%;max-width:none}}

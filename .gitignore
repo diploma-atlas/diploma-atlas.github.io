@@ -105,3 +105,12 @@
 !/docs/plates/
 /docs/plates/*
 !/docs/plates/*.webp
+!/docs/folio.js
+!/docs/intent.js
+!/docs/library.js
+!/docs/folio.css
+!/docs/intent.css
+!/docs/library.css
+!/docs/regions.json
+!/docs/explore19-2.json
+!/docs/explore19-3.json
