@@ -32,6 +32,27 @@ for(const f of allowed){
 }
 const read=f=>readFileSync('docs/'+f,'utf8');
 const dataset=JSON.parse(read('atlas.json'));
+{
+ const {u,tags,labels,related}=JSON.parse(read('semantic24.json'));
+ assert.deepEqual(u,dataset.rows.filter(r=>r.main).map(r=>r.uid));
+ assert.equal(u.length,new Set(u).size);
+ assert.equal(u.length,tags.length);assert.equal(u.length,related.length);
+ const valid=(list,n)=>list.every(i=>Number.isInteger(i)&&i>=0&&i<n);
+ const group=(list,i)=>valid(list,u.length)&&!list.includes(i)&&list.length===new Set(list).size&&list.length<=5;
+ assert(tags.every(row=>row.length===4&&row.every(ids=>valid(ids,labels.length))));
+ assert(related.every(group));
+ const idx=new Map(u.map((v,i)=>[v,i])),plates=new Set(readdirSync('docs/plates'));
+ for(const t of [2,3]){
+  const pack=JSON.parse(read('design24-'+t+'.json'));
+  for(const [id,[ids,reason,level,features]] of Object.entries(pack)){
+   assert(idx.has(id)&&ids.length>0&&group(ids,idx.get(id))&&typeof reason==='string');
+   assert(['hold','partial','strong','checked','ranked'].includes(level));
+   assert(features.length===ids.length&&features.every(x=>/^[0-9]{14}$/.test(x)));
+   assert([idx.get(id),...ids].every(j=>plates.has(t+u[j]+'.webp')));
+  }
+ }
+}
+
 const boards=JSON.parse(read('boards.js').trim().match(/^const Boards=(.*);$/)[1]);
 const drawings=new Set(),lookup=new Map(dataset.rows.map(r=>[r.uid,r]));
 // Evidence contains public, per-drawing source URLs only. No archive paths or image bytes.
@@ -326,6 +347,21 @@ for(const t of [2,3]){
    assert(new Set([q,...ids].map(x=>atlasWorks.get(x))).size===ids.length+1);
   }
  }
+ const patch20=readFileSync('docs/patch20-'+t+'.bin');
+ assert.equal(patch20.readUInt32LE(0),0x20415244);
+ assert.equal(patch20.readUInt32LE(4),t);
+ const targets20=new Set(Object.keys(rows));
+ assert.equal(patch20.readUInt32LE(8),targets20.size);
+ let cursor20=12;
+ for(let i=0;i<patch20.readUInt32LE(8);i++){
+  assert(targets20.delete(patch20.readUInt32LE(cursor20).toString(16).padStart(8,'0')));
+  const n=patch20[cursor20+4]; cursor20+=5;
+  for(let j=0;j<n;j++,cursor20+=44){
+   assert(patch20[cursor20+2]>0&&patch20[cursor20+3]>0);
+   assert(patch20[cursor20]+patch20[cursor20+2]<=256&&patch20[cursor20+1]+patch20[cursor20+3]<=256)
+  }
+ }
+ assert(!targets20.size&&cursor20===patch20.length);
  const form=readFileSync('docs/layout'+t+'.bin');
  assert.equal(form.readUInt32LE(0),0x31504c00+t);
  assert.equal(form.readUInt32LE(4),count);

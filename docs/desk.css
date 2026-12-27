@@ -201,3 +201,104 @@ html:has(#lineDesk[open]){overflow:hidden}
 #ldResults .ldNoPicks{grid-column:1/-1;color:var(--pale);line-height:1.65;font-size:14px}
 #ldResults .ldNoPicks button{display:block}
 @media(max-width:460px){#lineDesk .ldLine #ldSort:has(option[value="explore19"]){width:100%;max-width:none}}
+
+/* Region comparison uses the native proportions of each sheet. */
+#lineDesk [data-ld=region],.ldRegion button[aria-pressed=true],.ldRegion button:hover{color:#ffa182;text-decoration-color:currentColor}
+.ldRegion [hidden]{display:none!important}
+.ldRegion{font-size:14px;line-height:1.55}
+.ldRegion button{font:inherit;color:inherit;min-height:40px;white-space:normal}
+.ldRegion .ldBar button{min-width:42px}
+.ldRegionBody{margin:auto;padding:18px var(--edge) 42px;max-width:1700px}
+.ldRegionBody p{margin:0 0 12px;color:var(--pale);word-break:keep-all}
+.ldRegionTools{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin:4px 0 12px}
+.ldRegionTools button{text-underline-offset:4px;text-decoration:underline;text-decoration-color:#414957}
+.ldRegionTools .ldRun{background:#ff9876;color:#080c11;padding:0 18px;text-decoration:none;font-weight:600}
+.ldRegionTools .ldRun:hover{color:#080c11;background:#ffb098}
+.ldRegionTools button:disabled{opacity:.5;cursor:wait}
+.ldRegionEdit{display:block;margin:auto;max-width:100%;max-height:55dvh;cursor:crosshair;touch-action:none}
+.ldRegionBody [role=status]{color:#ffa182}
+.ldRegionPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2vw,32px)}
+.ldRegionPair canvas{display:block;width:100%;height:clamp(180px,36vw,44dvh);object-fit:contain;background:#fff}
+.ldRegionPair strong{display:block;margin:6px 0 8px;color:#ffa182;font-weight:550}
+.ldRegionPair div div{margin:10px 0;overflow-wrap:anywhere}
+.ldRegionPair button{text-align:left;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#677183}
+.ldRegionChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(196px,100%),1fr));gap:0 18px}
+.ldRegionChoices button{display:flex;align-items:baseline;gap:12px;border-top:1px solid #3d4552;text-align:left;padding:12px 0;overflow-wrap:anywhere}
+.ldRegionChoices button[aria-pressed=true]{border-color:currentColor}
+.ldRegionChoices span{font:13px Mono,monospace;white-space:nowrap;flex:none}
+.ldRegionKey span{display:inline-block;margin-right:13px}
+.ldRegionKey span::before{content:"";display:inline-block;width:9px;height:9px;background:var(--mark);margin-right:6px}
+@media(max-width:600px){
+ .ldRegionTools{gap:0 14px}
+ .ldRegionPair div div{font-size:13px}
+ .ldRegionPair canvas{height:clamp(164px,49vw,35dvh)}
+}
+.ldRegionKey label{display:inline-flex;align-items:center;gap:5px;margin:3px 14px 6px 0;cursor:pointer}.ldRegionKey input{accent-color:var(--mark);margin:0}.ldRegionKey span{margin-right:0}.ldRegionKey small{display:block;line-height:1.6;color:#c6cbd4}
+
+/* Paired study of architectural precedents */
+.ds24{max-width:1250px;margin:0 auto;line-height:1.55}
+.dsControls,.dsTwo,#dsChoices{display:grid;gap:clamp(12px,2.5vw,36px)}
+.dsControls{grid-template-columns:3fr 5fr 2fr}
+.ds24 label,.dsStage{min-width:0}
+.ds24 label,.dsLegend{font-size:13px;color:#b1bdcb}
+#lineDesk .ds24 :is(select,input){display:block;box-sizing:border-box;width:100%;max-width:none;margin:6px 0 0;padding:0 12px;height:44px;border:1px solid #313948;color:#ecf0f4;background:#0b0e14;font:inherit}
+#dsCount{font-size:14px;color:#c4ced9;margin:22px 0 10px}
+#dsChoices{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:22px;gap:12px}
+#lineDesk #dsChoices button{padding:9px 0;text-align:left;line-height:1.4;font-size:14px;border-top:1px solid #39404b;color:#bdc6d5;align-self:stretch;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:start}
+#lineDesk #dsChoices button:is(:hover,[aria-pressed=true]){border-color:#ff8669;color:#ff906e}
+.ds24 small{display:block;font-size:12px;color:#aab6c7;margin-top:6px}
+.dsTwo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dsLegend{margin-bottom:6px}
+#lineDesk .dsStage :is(.ldPaper,.dsCover){display:grid;place-items:center;width:100%;aspect-ratio:auto;height:clamp(180px,30vw,410px);background:#eef0f2;position:relative;overflow:hidden;padding:0;color:#384055}
+.dsCover img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.dsStage .ldName{display:block;overflow-wrap:anywhere}
+.dsEvidence{margin-top:28px;padding-top:18px;border-top:1px solid #353944}
+.dsEvidence h3{font-size:22px;letter-spacing:-.045em;margin:0}
+.dsEvidence p{max-width:75ch;color:#d1d7e1;line-height:1.7}
+.dsEvidence b{color:#ff906e;font-weight:500}
+.dsTable{overflow:auto}
+.dsTable table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:left;line-height:1.65}
+.dsTable :is(th,td){padding:10px 10px 10px 0;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere;border-bottom:1px solid #262b34}
+.dsTable th{font-weight:500;color:#bbc6d5}
+.dsTable th:first-child{width:14%}
+.dsTable td:first-of-type{color:#ffad92}
+@media(max-width:760px){
+ .dsControls{grid-template-columns:1fr 1fr}
+ .dsControls label:first-child{grid-column:1/-1}
+ #dsChoices{grid-template-columns:repeat(5,42%);overflow:auto;scroll-snap-type:x proximity}
+ #dsChoices button{scroll-snap-align:start}
+ #lineDesk .dsStage :is(.ldPaper,.dsCover){height:36vw}
+ #lineDesk .dsStage .ldActions{display:flex;flex-wrap:wrap;gap:6px 10px}
+ .dsTable table{font-size:12px}
+ .dsTable :is(th,td){padding-right:4px}
+ #lineDesk:has(.ds24) .ldBar{display:flex;flex-wrap:wrap;gap:8px}
+}
+
+.dsSelect{min-width:0}
+#lineDesk .dsSelect button{min-height:28px;font-size:12px;line-height:1.4;color:#acb8cb}
+#lineDesk .dsSelect button[hidden]{display:none}
+.dsGuide{display:flex;align-items:baseline;gap:1em;padding:12px 0 18px;border-bottom:1px solid #39404b;margin-bottom:8px;font-size:15px}
+.dsGuide strong{flex-shrink:0;color:#cedef6}
+@media(max-width:760px){.dsGuide{display:grid;gap:4px;font-size:14px}}
+
+/* User-controlled comparison order */
+#lineDesk #dsControls25,.dsRate,.dsDo{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+#lineDesk #dsControls25{font-size:13px;color:#aebad1;margin:-2px 0 18px}
+#lineDesk #dsControls25:empty,#lineDesk #dsControls25[hidden],#lineDesk .dsDo button[hidden]{display:none}
+#lineDesk :is(#dsControls25,.dsDo) button{font-size:14px;min-height:38px;border-bottom:1px solid #41495a}
+#lineDesk :is(#dsControls25,.dsDo) button[aria-pressed=true]{color:#ff9576;border-color:currentColor}
+.dsRate{border-top:1px solid #2e3746;margin-top:20px;padding-top:14px;justify-content:space-between}
+.dsRate strong{font-size:15px;font-weight:500}
+#lineDesk .dsRate label{display:flex;gap:10px;align-items:center}
+#lineDesk .dsRate label select{width:auto;margin:0;min-width:145px}
+.dsRate small{flex-basis:100%;margin:0}
+@media(max-width:660px){.dsDo strong{flex-basis:100%}.dsRate{gap:12px}.dsDo{row-gap:4px}#lineDesk .dsRate label{flex-wrap:wrap}}
+
+#lineDesk #dsChoices button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#lineDesk #dsChoices button small{white-space:normal;max-width:100%;line-height:1.55}
+#lineDesk #dsChoices button:focus-visible{outline-offset:-2px}
+@media(max-width:760px){
+ #dsChoices{grid-template-columns:repeat(5,46%);gap:15px}
+ #lineDesk #dsChoices button small{font-size:12px}
+ #lineDesk #dsControls25{row-gap:6px}
+}
