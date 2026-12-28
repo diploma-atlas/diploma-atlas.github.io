@@ -394,7 +394,7 @@ for(const t of [2,3]){
 }
 const sw=read('sw.js'),ver=hash.digest('hex').slice(0,14);
 for(const score of ['orbit.mp3','parallax.mp3'])assert(sw.includes(score)&&read('atlas.js').includes(score)&&readFileSync('docs/'+score).length>100000);
-for (const file of ['folio.js','folio.css','intent.js','intent.css','library.js','library.css','tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
+for (const file of ['analytics-share.js','metrics.js','folio.js','folio.css','intent.js','intent.css','library.js','library.css','tour-images.js','boards.js','discover.js','discover.css','axes.js','axes-data.js','axes.css']) assert(sw.includes(file)&&read('index.html').includes(file));
 execFileSync(process.execPath,['check-discovery.mjs']);
 execFileSync(process.execPath,['check-axes.mjs']);
 execFileSync(process.execPath,['check-recommend.mjs']);

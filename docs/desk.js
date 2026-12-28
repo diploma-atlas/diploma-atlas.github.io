@@ -608,7 +608,46 @@ const DrawingDesk=(()=>{
   };
   return list.slice().sort((a,b)=>score(b)-score(a)||a.n-b.n)
  }
- let designUID='',designType=null;
+ // Use only labels found in each work's automatic classification.
+ // Count overlapping labels for the same concept once when ranking.
+ const designIntents=[
+  ['all','기본 추천'],
+  ['mass','매스 구성·배치','동과 동 사이의 간격을 비교해 보세요. 건물이 갈라지거나 한 덩어리로 이어지는 곳은 어디인가요?',
+   '분동·군집 배치/군집|매스 분절·변형/분절|선형축·가로형/선형축|격자·반복 단위형/격자|고가·하부 개방형/들어 올리기/띄우기|층별 분화·적층/적층|타워|기단|파빌리온|중정·안마당형'],
+  ['inside','내부 공간 연결','한 방에서 다음 방까지 가려면 어떤 공간을 거치나요? 문과 복도, 홀의 위치를 비교해 보세요.',
+   '연속실·공간 시퀀스/연속실|전이 공간·단계적 경계/전이공간|복도|중앙홀|회랑|내포형·집 속의 집/내포|개방 평면·단일 대공간|층간 보이드·아트리움/보이드|관통 동선형'],
+  ['flow','동선·진입','바깥에서 주된 공간까지 길을 따라가 보세요. 어디에서 방향을 바꾸거나 다른 길과 만나나요?',
+   '통로 개설·횡단 연결|관통 동선형/통과동선|동선망·거점 연결/보행망|순환·고리 동선/순환동선|전이 공간·단계적 경계/전이공간|골목|브리지|지하통로|계단|경사로|복도|회랑'],
+  ['court','중정·외부 공간','건물과 열린 공간이 만나는 경계를 따라가 보세요. 어떤 방이나 통로에서 바깥으로 바로 나갈 수 있나요?',
+   '중정·안마당형/중정|광장|테라스|발코니|데크|옥상|공원|수변|공공 외부공간·생태 경관'],
+  ['section','단면·층간 관계','지면에서 위아래 층으로 이어지는 길을 찾아보세요. 층 사이로 시선이 통하는 곳은 어디인가요?',
+   '층간 보이드·아트리움/보이드|층별 분화·적층/적층|단차·계단식 단면/단차|지하·매입형/지하|고가·하부 개방형/필로티/들어 올리기|계단|경사로|테라스|경사지'],
+  ['structure','구조·구축','기둥과 벽이 놓이는 간격을 비교해 보세요. 넓은 공간의 지붕과 바닥은 무엇이 받치나요?',
+   '골조|기둥|벽체|강구조|목구조|막구조|흙구축|조적|콘크리트|볼트|아치|돔|필로티|무주공간|모듈 제작·조립/모듈화|가변화·해체 설계'],
+  ['reuse','기존 건축 개입','기존 건물에서 남긴 부분과 바꾼 부분의 경계를 찾아보세요. 새 용도를 위해 어디를 열거나 덧붙였나요?',
+   '기존 구조·부위 존치/존치|기존 공간 안에 삽입|개보수·보강/보수|용도 전환·재가동/전용|부분 철거·도려내기|증축·덧붙임/증축']
+ ];
+ function focusDesign(order,rows,intent,tags,terms,seed){
+  const groups=intent[3].split('|').map(group=>group.split('/'));
+  const clues=i=>tags[i].flat().map(n=>terms[n]);
+  const base=clues(seed);
+  function evidence(row){
+   const labels=clues(row.j),shared=[],only=[];
+   for(const group of groups){
+    const hit=group.find(x=>labels.includes(x)&&base.includes(x));
+    if(hit)shared.push(hit);
+    else{
+     const first=group.find(x=>labels.includes(x));
+     if(first)only.push(first)
+    }
+   }
+   return {...row,shared,only}
+  }
+  const vote=row=>rows?.[row.key]?.y||0;
+  return order.map(evidence).sort((a,b)=>vote(b)-vote(a)||b.shared.length-a.shared.length||
+   Number(!!b.only.length)-Number(!!a.only.length))
+ }
+ let designUID='',designType=null,designIntent=designIntents[0];
  const studyCache={};
  function studyFile(file){
   return studyCache[file]??=fetch('./'+file+'.json').then(res=>{
@@ -623,8 +662,14 @@ const DrawingDesk=(()=>{
    if(epoch!==turn||!modal.open)return;
    const {u,labels:terms,tags,related}=data,indices=new Map(u.map((v,i)=>[v,i]));
    const list=u.map((v,i)=>({i,v,s:[by[v].title,by[v].author,S[by[v].source],by[v].year].join(' ').toLowerCase()}));
-   holder.innerHTML='<div class="ds24"><div class="dsControls"><label>기준작 검색<input type="search" id="dsQuery" placeholder="작품명, 작가, 기관" autocomplete="off"></label><div class="dsSelect"><label for="dsPick">기준작</label><select id="dsPick"></select></div><label>비교 자료<select id="dsType"></select></label></div><p id="dsCount" role="status"></p><div id="dsControls25"></div><div id="dsChoices" aria-label="비교할 작품"></div><div id="dsPair"></div></div>';
+   holder.innerHTML='<div class="ds24"><div class="dsControls"><label>기준작 검색<input type="search" id="dsQuery" placeholder="작품명, 작가, 기관" autocomplete="off"></label><div class="dsSelect"><label for="dsPick">기준작</label><select id="dsPick"></select></div><label>비교 자료<select id="dsType"></select></label></div><fieldset id="dsIntent" hidden><legend>어떤 점을 비교할까요?</legend><div></div></fieldset><p id="dsCount" role="status"></p><div id="dsControls25"></div><div id="dsChoices" aria-label="비교할 작품"></div><div id="dsPair"></div></div>';
    const field=$('#dsQuery'),sel=$('#dsPick'),types=$('#dsType'),pair=$('#dsPair'),choices=$('#dsChoices'),state=$('#dsCount');
+   const intentBox=$('#dsIntent');
+   for(const intent of designIntents){
+    const b=document.createElement('button');b.type='button';b.dataset.intent=intent[0];b.textContent=intent[1];
+    b.setAttribute('aria-pressed',String(intent===designIntent));
+    intentBox.querySelector('div').append(b)
+   }
    let focus=indices.get(designUID)??indices.get(queryUID)??indices.get('3c293481')??0;
    let request=0,delay;
    const next=document.createElement('button');
@@ -664,37 +709,53 @@ const DrawingDesk=(()=>{
     const prompt=cue?.[1]||(t===3?'지면과 첫 층이 만나는 곳에서 위층으로 이동하는 경로를 비교해 보세요.':t===2?'입구에서 가장 큰 방까지 이어지는 통로와 문턱을 비교해 보세요.':'작품 상세에서 주된 활동과 그 활동을 담는 공간이 어떻게 연결되는지 비교해 보세요.');
     return '<div class="dsGuide"><strong>살펴볼 공간</strong><span>'+prompt+'</span></div>'
    }
-   function compare(i,t,why,ai,held){
-    const a=tags[focus],b=tags[i];
+   function compare(item,t,why,ai,held){
+    const i=item.j,a=tags[focus],b=tags[i];
+    const clues=item.shared?.length?item.shared:item.only;
+    function intentGuide(){
+     const evidence=item.shared.length?'두 작품의 공통 단서 · '+item.shared.join(' · '):
+      item.only.length?'비교작에만 나온 단서 · '+item.only.join(' · '):
+      '이 비교작의 자동 분류에서 관련 단서를 찾지 못했습니다.';
+     return '<div class="dsGuide"><strong>'+designIntent[1]+'</strong><span><b class="dsBasis">'+esc(evidence)+'</b>'+designIntent[2]+'</span></div>'
+    }
+    const guide=clues?intentGuide():reading(a,b,t);
     const row=(j)=>{
      const common=a[j].filter(n=>b[j].includes(n)),left=a[j].filter(n=>!common.includes(n)),right=b[j].filter(n=>!common.includes(n));
-     const show=ns=>ns.length?ns.map(n=>esc(terms[n])).join(' · '):'—';
+     const show=ns=>ns.length?ns.map(n=>clues?.includes(terms[n])?'<mark>'+esc(terms[n])+'</mark>':esc(terms[n])).join(' · '):'—';
      return '<tr><th scope="row">'+axis[j]+'</th><td>'+show(common)+'</td><td>'+show(left)+'</td><td>'+show(right)+'</td></tr>'
     };
     pair.innerHTML='<div class="dsTwo">'+stage(focus,t,'기준작')+stage(i,t,'비교작')+'</div>'+
      '<div class="dsEvidence"><h3>닮은 점과 다른 점</h3>'+
-     (why&&!ai?'<p><b>두 설명에 나온 단서</b> '+esc(why)+'</p><small>기존 상태와 설계 제안이 섞여 있을 수 있습니다. 도면에서 실제 쓰임을 확인해 보세요.</small>':why?'<p><b>AI가 고른 참고 사례입니다.</b> '+esc(why)+'</p>':'<p>'+(held?'설계상 공통점이 불확실한 비교 후보입니다.':ai?'AI가 도면과 확인 가능한 설명을 대조해 선택했습니다.':t?'자동으로 찾은 비교 후보입니다.':'작품의 설명문과 분류 단서를 비교했습니다.')+'</p>')+
-     reading(a,b,t)+'<div class="dsTable"><table><thead><tr><th>비교 기준</th><th>닮은 점</th><th>기준작에만</th><th>비교작에만</th></tr></thead><tbody>'+axis.map((_,j)=>row(j)).join('')+'</tbody></table></div>'+
+     (why&&!ai?'<p><b>두 설명에 나온 단서</b> '+esc(why)+'</p><small>기존 상태와 설계 제안이 섞여 있을 수 있습니다. 도면에서 실제 쓰임을 확인해 보세요.</small>':why?'<p><b>AI가 고른 참고 사례입니다.</b> '+esc(why)+'</p>':'<p>'+(held?'설계상 공통점이 불확실한 비교 후보입니다.':ai?'AI가 도면과 확인 가능한 설명을 대조해 선택했습니다.':item.n>=100?'작품 설명의 분류 단서로 찾은 사례입니다.':t?'자동으로 찾은 비교 후보입니다.':'작품의 설명문과 분류 단서를 비교했습니다.')+'</p>')+
+     guide+'<div class="dsTable"><table><thead><tr><th>비교 기준</th><th>닮은 점</th><th>기준작에만</th><th>비교작에만</th></tr></thead><tbody>'+axis.map((_,j)=>row(j)).join('')+'</tbody></table></div>'+
      '<small>표는 자동 분류 결과입니다. ‘—’는 확인한 표현이 없다는 뜻입니다. 실제 구성은 도면과 작품 원문에서 확인해 주세요.</small></div>';
     pair.querySelectorAll('article').forEach((node,j)=>preview(node,j?i:focus,t));sync()
    }
    async function update(){
-    const token=++request,id=u[focus];designUID=id;
+    const token=++request,id=u[focus];designUID=id;intentBox.hidden=true;
     $('#dsControls25').replaceChildren();state.textContent='비교할 자료를 확인하고 있습니다.';pair.replaceChildren();choices.replaceChildren();types.replaceChildren();
     const packs=await Promise.all([2,3].map(t=>studyFile('design24-'+t).catch(()=>null)));
     if(token!==request||turn!==epoch||!holder.isConnected)return;
     const opt=[2,3].filter(t=>packs[t-2]?.[id]);
     if(related[focus].length)opt.push(0);
-    if(!opt.length){designType=null;state.textContent=packs.includes(null)?'도면 자료를 불러오지 못했습니다. 연결을 확인해 주세요.':'비교에 필요한 도면과 분류 단서가 부족해 추천을 보류했습니다.';return}
+    if(!opt.length){designType=null;if(!packs.includes(null))window.AtlasMetrics?.noResults();state.textContent=packs.includes(null)?'도면 자료를 불러오지 못했습니다. 연결을 확인해 주세요.':'비교에 필요한 도면과 분류 단서가 부족해 추천을 보류했습니다.';return}
     types.replaceChildren(...opt.map(t=>new Option(t?labels[t]+' + 설명문':'설명문과 분류',t)));
     const t=opt.includes(designType)&&designType!==null?designType:opt[0];types.value=String(t);
     function paint(){
      const k=+types.value;designType=k;
      const [ids,why,grade,features]=k?packs[k-2][id]:[related[focus],'','text',[]];
      const held=grade==='hold',items=ids.map((j,n)=>({j,n,key:k+id+u[j],f:features[n]}));
-     let expanded=!held,current=-1,other=false;
+     let expanded=!held,current=-1,other=false,byIntent=false;
      const controls=$('#dsControls25');
-     controls.hidden=!k;
+     let wide=null, serial=0, scopeMessage='', lastDisplay='';
+     controls.hidden=false;intentBox.hidden=false;
+     intentBox.onclick=e=>{
+      const intent=designIntents.find(x=>x[0]===e.target.dataset.intent);
+      if(!intent||intent===designIntent)return;
+      designIntent=intent;current=-1;byIntent=false;wide=null;scopeMessage='';serial++;
+      for(const b of intentBox.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===e.target));
+      render()
+     };
      function render(keep=-1){
       choices.replaceChildren();controls.replaceChildren();
       const ratings=Object.values(prefs.rows),w=weigh25(ratings),priority=axes25.filter((_,i)=>w[i]>0).sort((a,b)=>w[axes25.indexOf(b)]-w[axes25.indexOf(a)]);
@@ -703,17 +764,66 @@ const DrawingDesk=(()=>{
       const rejected=custom?items.filter(x=>prefs.rows[x.key]?.y===-1):[];
       const canExplore=rejected.length>0&&items.filter(x=>!prefs.rows[x.key]).length>1;
       if(!canExplore)other=false;
-      const ordered=other?diversify26(order,prefs.rows,rejected):order;
+      const baseline=other?diversify26(order,prefs.rows,rejected):order;
+      const focused=designIntent!==designIntents[0];
+      const ranked=focused?focusDesign(baseline,custom?prefs.rows:null,designIntent,tags,terms,focus):baseline;
+      const linked=focused&&ranked.some(row=>row.shared.length||row.only.length);
+      let ordered=focused&&!byIntent?baseline.map(item=>ranked.find(row=>row.n===item.n)):ranked;
+      if(focused&&k){
+       const trigger=document.createElement('button');
+       trigger.id='dsIntentWide';trigger.type='button';
+       trigger.textContent=wide?'기존 후보로 돌아가기':labels[k]+' 전체에서 더 찾기';
+       trigger.setAttribute('aria-pressed',String(!!wide));
+       trigger.onclick=async()=>{
+        const click=++serial;
+        scopeMessage='';
+        if(wide){wide=null;current=-1;render();controls.querySelector('#dsIntentWide')?.focus({preventScroll:true});return}
+        trigger.disabled=true;trigger.textContent='비교할 작품을 찾고 있습니다.';
+        try{
+         const catalog=await studyFile('intent-matches27');
+         if(click!==serial||!trigger.isConnected||epoch!==turn||!modal.open)return;
+         const extra=(catalog[k]?.[designIntent[0]]?.[focus]||[]).filter(j=>j!==focus&&!ids.includes(j)&&packs[k-2]?.[u[j]]&&prefs.rows[k+id+u[j]]?.y!==-1);
+         const rows=extra.map((j,n)=>({j,n:100+n,key:k+id+u[j]}));
+         const matches=focusDesign(rows,custom?prefs.rows:null,designIntent,tags,terms,focus).filter(x=>x.shared.length||x.only.length);
+         if(matches.length)wide=matches.slice(0,5);
+         else{scopeMessage='추가로 확인할 수 있는 작품이 없습니다.';window.AtlasMetrics?.noResults()}
+        }catch{if(click!==serial||!trigger.isConnected)return;scopeMessage='추가 검색 자료를 불러오지 못했습니다. 다시 시도해 주세요.'}
+        current=-1;render();controls.querySelector('#dsIntentWide')?.focus({preventScroll:true})
+       };
+       controls.append(trigger);
+       if(wide)ordered=wide
+      }
+      if(!wide&&expanded&&linked&&ranked.some((row,i)=>row.n!==baseline[i].n)){
+       const toggle=document.createElement('button');
+       toggle.id='dsIntentSort';toggle.type='button';
+       toggle.textContent=byIntent?'기본 순서로 보기':'분류 단서 많은 순으로 보기';
+       toggle.setAttribute('aria-pressed',String(byIntent));
+       toggle.onclick=()=>{byIntent=!byIntent;current=-1;render();controls.querySelector('#dsIntentSort')?.focus({preventScroll:true})};
+       controls.append(toggle)
+      }
       const top=ordered[0];
       const blurb=held?'공간이나 설계 방법이 충분히 닮은 작품을 찾지 못해 추천을 보류했습니다.':
        !k?'작품 설명에서 공통 단서를 찾았습니다. 도면은 대조하지 않았습니다.':
        custom&&top.n!==0?'이 기기에 남긴 판단을 반영했습니다.':
        grade==='checked'?'두 AI 평가자가 모두 참고할 만하다고 본 작품을 먼저 표시합니다.':
-       grade==='ranked'?'같은 종류의 도면에서 후보 7개를 추려 비교했습니다. 공간 구성과 설계 방법을 살펴보세요.':
+       grade==='ranked'?'같은 종류의 도면을 비교했습니다. 공간 구성과 설계 방법을 살펴보세요.':
        grade==='strong'?'AI가 공개 자료에서 공통된 설계 방법을 찾았습니다.':
        '일부 공간이나 설계 방법을 참고할 수 있는 후보입니다.';
-      state.textContent=blurb+(packs.includes(null)?' 일부 도면 자료를 읽지 못했습니다.':'');
-      if(k){
+      let summary=blurb;
+      if(focused&&expanded){
+       const shared=ordered.filter(x=>x.shared.length).length,only=ordered.filter(x=>x.only.length).length;
+       summary=(held?'추천 보류 · ':'')+designIntent[1]+' · '+(shared?
+        '후보 '+ordered.length+'개 중 '+shared+'개에 기준작과 같은 분류 단서가 있습니다.':
+        only?'공통 단서는 없습니다. 후보 '+ordered.length+'개 중 '+only+'개에서만 관련 단서를 찾았습니다.':
+        '후보에서 관련 단서를 찾지 못해 기존 순서를 유지합니다.');
+       if(linked&&byIntent)summary+=' 공통 단서가 많은 작품부터 보여 줍니다.';
+       if(custom&&items.some(x=>prefs.rows[x.key]))summary+=' 직접 남긴 평가를 우선합니다.';
+       if(!k)summary+=' 도면은 대조하지 않았습니다.'
+      }
+      if(wide)summary=designIntent[1]+' · '+labels[k]+' '+Object.keys(packs[k-2]).length.toLocaleString('ko-KR')+'장 중 관련 분류 단서가 있는 다른 작품입니다. 실제 공간 관계는 도면에서 확인해 주세요.';
+      if(scopeMessage)summary=scopeMessage+' '+summary;
+      state.textContent=summary+(packs.includes(null)?' 일부 도면 자료를 읽지 못했습니다.':'');
+      if(k&&!wide){
        const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;controls.append(b);return b};
        if(held){
         const toggle=button(expanded?'비교 후보 접기':'비교 후보만 살펴보기',()=>{expanded=!expanded;render()});
@@ -731,14 +841,17 @@ const DrawingDesk=(()=>{
         button('기록 지우기',()=>{if(confirm('이 기기에 남긴 설계 비교 판단만 모두 지울까요?')){prefs.rows={};prefs.active=false;keepPrefs();render()}})
        }
       }
-      if(!expanded){pair.replaceChildren();current=-1;return}
+      if(!expanded&&!wide){
+       if(!lastDisplay)window.AtlasMetrics?.noResults();
+       lastDisplay='held';pair.replaceChildren();current=-1;return
+      }
       const selected=ordered.find(x=>x.n===keep)||top;
       function activate(row,b){
        for(const node of choices.children)node.setAttribute('aria-pressed',node===b?'true':'false');
        const ai=k&&!held&&grade!=='ranked'&&row.n===0;
-       if(current!==row.n){compare(row.j,k,row.n===0&&!held?why:'',ai,held);current=row.n}
+       if(current!==row.n){compare(row,k,row.n===0&&!held?why:'',ai,held&&!wide);current=row.n}
        pair.querySelector('.dsRate')?.remove();
-       if(!k)return;
+       if(!k||wide)return;
        const bar=document.createElement('div');bar.className='dsRate';
        bar.innerHTML='<div class="dsDo"><strong>설계에 참고할 만한가요?</strong><button type="button" value="1">참고돼요</button><button type="button" value="-1">맞지 않아요</button><button type="button" value="0">취소</button></div><label>중요하게 본 기준<select><option value="-1">선택 안 함</option></select></label><small></small>';
        const reason=bar.querySelector('select'),note=bar.querySelector('small');
@@ -765,10 +878,19 @@ const DrawingDesk=(()=>{
        const rat=k&&prefs.rows[row.key];
        const prefix=rat?(rat.y>0?'참고됨 · ':'맞지 않음 · '):k&&n===0&&!held?(grade==='ranked'?'자동 추천 · ':'AI 대조 · '):'';
        const sub=document.createElement('small');sub.textContent=prefix+S[by[u[j]].source]+' · '+by[u[j]].year;
-       b.append(sub);b.onclick=()=>activate(row,b);choices.append(b);
+       b.append(sub);
+       if(focused){
+        const clue=document.createElement('small');clue.className='dsClue';
+        clue.textContent=row.shared.length?'공통 · '+row.shared.join(' · '):row.only.length?'비교작만 · '+row.only.slice(0,2).join(' · '):'관련 단서 없음';
+        b.append(clue)
+       }
+       b.onclick=()=>activate(row,b);choices.append(b);
        if(row===selected)activeButton=b
       });
       activate(selected,activeButton);
+      const display=(wide?'more':'base')+ordered.map(r=>r.n).join(',');
+      if(keep<0&&(!held||wide)&&lastDisplay!==display)window.AtlasMetrics?.recommended();
+      lastDisplay=display;
       if(keep<0)choices.scrollLeft=0;
       else if(choices.scrollWidth>choices.clientWidth){const dx=activeButton.getBoundingClientRect().left-choices.getBoundingClientRect().left;choices.scrollLeft+=dx}
      }
@@ -779,7 +901,7 @@ const DrawingDesk=(()=>{
    function populate(){
     const term=field.value.trim().toLowerCase(),hits=term?list.filter(it=>it.s.includes(term)):list;
     next.hidden=true;
-    if(!hits.length){++request;$('#dsControls25').replaceChildren();sel.replaceChildren();types.replaceChildren();state.textContent='일치하는 작품이 없습니다.';pair.replaceChildren();choices.replaceChildren();return}
+    if(!hits.length){++request;intentBox.hidden=true;window.AtlasMetrics?.noResults();$('#dsControls25').replaceChildren();sel.replaceChildren();types.replaceChildren();state.textContent='일치하는 작품이 없습니다.';pair.replaceChildren();choices.replaceChildren();return}
     if(!hits.some(it=>it.i===focus))focus=hits[0].i;
     const pageSize=120;
     let offset=Math.floor(hits.findIndex(it=>it.i===focus)/pageSize)*pageSize;
@@ -797,7 +919,7 @@ const DrawingDesk=(()=>{
   }catch(err){if(epoch===turn)holder.textContent='설계 검색 색인을 열지 못했습니다. 연결을 확인한 후 다시 열어 주세요.'}
  }
  function open(page){
-  ++turn;screen=page;clean();
+  ++turn;screen=page;modal.dataset.page=page;clean();
   if(!modal.open)modal.showModal();
   const heading=page==='board'?'비교 보드':(page==='design'?'닮은 설계 찾기':'닮은 도면 찾기')+' <span class="ldBeta">베타</span>';
   const links=(page==='design'?btn('toDrawing','닮은 도면 찾기'):btn('design','닮은 설계 찾기'))+
@@ -1041,7 +1163,7 @@ const DrawingDesk=(()=>{
     if(!ref?.parts[part])part=-1;
     partButtons(ref?.parts||[]);
     $('#ldSeed').innerHTML=(ref?sheet({...ref,box:ref.parts[part]?.box}):'')+title(q);
-    if(!ref){heading.textContent='이 작품에 비교할 '+labels[type]+'가 없습니다';results.textContent='다른 도면 종류를 선택하거나 이미지를 직접 넣어 보세요.';return}
+    if(!ref){window.AtlasMetrics?.noResults();heading.textContent='이 작품에 비교할 '+labels[type]+'가 없습니다';results.textContent='다른 도면 종류를 선택하거나 이미지를 직접 넣어 보세요.';return}
    }
    const gray=source?grayscale():null,raw=gray?AtlasLines.extract(gray):null;
    if(source&&!raw){heading.textContent='선이 충분히 보이지 않습니다';results.textContent='범위를 바꾸거나 더 선명한 도면을 선택하세요.';return}
@@ -1101,7 +1223,7 @@ const DrawingDesk=(()=>{
    const total=list.length,held=available.filter(x=>x.flag).length;
    $('#ldScope small').textContent=unknown?'분류 파일을 불러오지 못해 전체 자료를 표시합니다.':fmt(held)+(include?'개 포함':'개 제외');
    if(ref?.flag)$('#ldReason').textContent+=' 기준 도면은 '+DrawingRelations.names[ref.flag]+' 후보입니다. 원문을 확인하세요.';
-   if(!total){heading.textContent='조건에 맞는 후보가 없습니다';results.textContent='다른 도면 유형을 고르거나 보류 자료를 포함해 보세요.';hydrate();return}
+   if(!total){window.AtlasMetrics?.noResults();heading.textContent='조건에 맞는 후보가 없습니다';results.textContent='다른 도면 유형을 고르거나 보류 자료를 포함해 보세요.';hydrate();return}
    if(method&&!ops.length){
     heading.textContent='어떤 설계 방법을 찾으세요?';
     const prompt=document.createElement('button');prompt.className='ldPrompt';prompt.textContent='설계 방법 선택';
@@ -1138,6 +1260,7 @@ const DrawingDesk=(()=>{
     }
     list=Array.isArray(ids)?[...new Set(ids)].map(id=>pack.map.get(id)).filter(x=>x&&x!==ref&&!x.flag).slice(0,5):[];
     if(!list.length){
+     window.AtlasMetrics?.noResults();
      heading.textContent=Array.isArray(ids)&&!ids.length?'비슷하다고 판단할 근거가 부족합니다':'이 도면의 추천 자료가 없습니다';
      results.innerHTML='<div class="ldNoPicks">'+(row?'다른 건축 요소를 선택하거나 ':'')+'기존 검색으로 비교해 보세요. '+btn('basic','선과 공간으로 보기','','ldPrompt')+'</div>';
      hydrate();return
@@ -1179,7 +1302,7 @@ const DrawingDesk=(()=>{
      }
     }
     heading.textContent=(flowActive?'평면도':labels[type])+' '+fmt(list.length)+'작품'+(method?' · 방법 일치':query?' 중 가까운 순서':' · 조건 일치순');
-    if(!list.length){heading.textContent='공통된 설계 방법을 찾지 못했습니다';results.textContent='다른 설계 방법을 선택하거나 공간 구성으로 비교해 보세요.';hydrate();return}
+    if(!list.length){window.AtlasMetrics?.noResults();heading.textContent='공통된 설계 방법을 찾지 못했습니다';results.textContent='다른 설계 방법을 선택하거나 공간 구성으로 비교해 보세요.';hydrate();return}
     list=list.slice(0,12)
    }else{
     heading.textContent=labels[type]+' 예시 · '+fmt(total)+'작품';
@@ -1208,6 +1331,7 @@ const DrawingDesk=(()=>{
     const note=graphNote+(x.flag?'<small class="ldTint">'+DrawingRelations.names[x.flag]+' 후보</small> ':'')+(x.kind?'<p class="ldKind">'+AtlasFragments.names[x.kind]+' 후보</p>':'')+(x.region?'<small>복합 도판에서 추출</small> ':'')+(x.box?'<small class="ldTint">일부 구역 비교</small> ':'')+(wishes.length?'<p class="ldMatch">'+(x.matches.length?'일치　'+x.matches.map(Four.tag).join(' · '):'선택 조건 일치 없음')+'</p>':'');
     return '<article>'+sheet(flowActive?{...x,box:null}:x)+title(x.u)+note+(similar?'<p>가까운 특징　'+similar+'</p>':'')+'<div class="ldActions">'+pick(x.u)+'<button data-shelf="item" data-kind="'+type+'" data-uid="'+x.u+'">도면 담기</button>'+btn('seed','기준으로','data-uid="'+x.u+'"')+(type!==1?btn('region','영역 비교','data-uid="'+x.u+'"'):'')+'</div></article>'
    }).join('');
+   if(list.length&&(query||wishes.length))window.AtlasMetrics?.recommended();
    sync();hydrate()
   }catch(e){if(seq===turn){heading.textContent='도면 색인을 불러오지 못했습니다';results.innerHTML=btn('retry','다시 시도')}}
  }
@@ -1500,7 +1624,7 @@ const DrawingDesk=(()=>{
  },true);
  modal.onkeydown=e=>e.stopPropagation();
  modal.onpaste=e=>{if(screen==='find'&&e.clipboardData.files[0]){e.preventDefault();load(e.clipboardData.files[0])}};
- modal.onclose=()=>{if(modal.open)return;if(sort==='explore19')sort='all';++turn;reset();clean();modal.replaceChildren()};
+ modal.onclose=()=>{if(modal.open)return;designIntent=designIntents[0];if(sort==='explore19')sort='all';++turn;reset();clean();modal.replaceChildren()};
  let deep=true;
  function initial(){
   if(!deep)return;

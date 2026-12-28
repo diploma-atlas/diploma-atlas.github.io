@@ -257,8 +257,8 @@ html:has(#lineDesk[open]){overflow:hidden}
 .dsEvidence p{max-width:75ch;color:#d1d7e1;line-height:1.7}
 .dsEvidence b{color:#ff906e;font-weight:500}
 .dsTable{overflow:auto}
-.dsTable table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:left;line-height:1.65}
-.dsTable :is(th,td){padding:10px 10px 10px 0;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere;border-bottom:1px solid #262b34}
+.dsTable table{width:100%;table-layout:fixed;white-space:normal;border-collapse:collapse;font-size:14px;text-align:left;line-height:1.65}
+.dsTable :is(th,td){font-size:inherit;padding:10px 10px 10px 0;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere;border-bottom:1px solid #262b34}
 .dsTable th{font-weight:500;color:#bbc6d5}
 .dsTable th:first-child{width:14%}
 .dsTable td:first-of-type{color:#ffad92}
@@ -271,6 +271,7 @@ html:has(#lineDesk[open]){overflow:hidden}
  #lineDesk .dsStage .ldActions{display:flex;flex-wrap:wrap;gap:6px 10px}
  .dsTable table{font-size:12px}
  .dsTable :is(th,td){padding-right:4px}
+ .dsTable th:first-child{width:18%}
  #lineDesk:has(.ds24) .ldBar{display:flex;flex-wrap:wrap;gap:8px}
 }
 
@@ -302,3 +303,21 @@ html:has(#lineDesk[open]){overflow:hidden}
  #lineDesk #dsChoices button small{font-size:12px}
  #lineDesk #dsControls25{row-gap:6px}
 }
+
+/* Compare the same shortlist through a chosen design intent. */
+#lineDesk #dsIntent{min-width:0;border:0;padding:0;margin:14px 0 0}
+#dsIntent legend{padding:0;color:#b1bdcb;font-size:13px}
+#dsIntent div{display:flex;flex-wrap:wrap;column-gap:clamp(15px,2vw,32px)}
+#lineDesk #dsIntent button{min-height:44px;color:#c2ccda;font-size:14px;line-height:1.4;letter-spacing:-.025em;border-bottom:1px solid #39404b}
+#lineDesk #dsIntent button:is(:hover,[aria-pressed=true]){color:#ff997c;border-color:currentColor}
+#lineDesk #dsIntent button[aria-pressed=true]{box-shadow:inset 0 -1px currentColor}
+#lineDesk #dsChoices .dsClue{color:#d3deee;word-break:keep-all}
+#lineDesk #dsChoices [aria-pressed=true] .dsClue{color:#ffac90}
+#lineDesk #dsIntent:not([hidden])+#dsCount{margin-top:14px;word-break:keep-all}
+@media(max-width:760px){
+ #dsIntent div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:12px}
+ #lineDesk #dsIntent button{text-align:left;padding:4px 0;font-size:13px;white-space:normal;word-break:keep-all}
+}
+@media(max-width:525px){#dsIntent div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dsGuide .dsBasis{display:block;font-size:14px;margin-bottom:4px;overflow-wrap:anywhere}
+.dsTable mark{color:inherit;background:transparent;text-decoration:underline #ff997c;text-underline-offset:.22em}
