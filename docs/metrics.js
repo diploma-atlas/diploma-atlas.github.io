@@ -1,4 +1,4 @@
-// Opt-in browser totals. Never read user input, work data, URLs or identifiers.
+// Opt-in browser totals. Candidate IDs stay in volatile memory only.
 (() => {
  'use strict';
  const key = 'diploma-atlas.metrics.v1';
@@ -11,8 +11,13 @@
  const searches = ['search', 'list', 'intent', 'personal', 'find', 'design'];
  const actions = {
   noResults: '검색 결과 없음 · 전체',
-  recommendations: '추천 결과 표시',
-  savedAfterRecommendation: '추천을 본 뒤 새 작품 저장',
+  recommendations: '이전 방식 · 추천 표시',
+  savedAfterRecommendation: '이전 방식 · 추천 뒤 저장 (일치 미확인)',
+  recommendationDisplays: '추천 목록 표시',
+  matchedSaves: '추천 작품을 새로 저장한 목록',
+  boardReopens: '자료가 있는 레퍼런스 보드 다시 열기',
+  fallbackMoves: '추천 보류 후 다른 유형 선택',
+  automaticFallbacks: '추천 보류 후 자동 전환',
   returnedWithin7Days: '직전 방문 후 7일 이내 재방문',
   firstVisits: '집계 시작',
   returns7d: '집계 시작 후 7일 이내 첫 재방문'
@@ -58,8 +63,13 @@
   for (const name of searches) addRow('결과 없음 · ' + pages[name], data.emptyByFeature[name]);
   for (const [name, title] of Object.entries(actions)) addRow(title, data[name]);
  }
- let active = false, recommendation = false;
- let page, desk, searching, intent, empty, timer, shown;
+ let active = false;
+ let page, desk, searching, intent, empty, timer;
+ let shown, origin, undo;
+ const credited = new Set();
+ function clearDisplay() {
+  shown = origin = undefined;
+ }
  function emit(type, detail) {
   window.dispatchEvent(new CustomEvent(type, {detail}));
  }
@@ -71,8 +81,9 @@
  function stop(restoring = false) {
   if (restoring) active = false;
   else consent(false);
-  recommendation = false;
-  page = desk = searching = intent = empty = shown = beforeSave = undefined;
+  clearDisplay();
+  credited.clear();
+  undo = page = desk = searching = intent = empty = undefined;
   observer.disconnect();
   clearTimeout(timer);
  }
@@ -98,48 +109,62 @@
    return {visits: {[name]: 1}};
   });
  }
- function recommended() {
+ // These counters have no counterpart on the old aggregate receiver.
+ function increment(name) {
+  update(data => { data[name]++ });
+ }
+ function boardOpen(items) {
+  if (active && Array.isArray(items) && items.some(Boolean)) increment('boardReopens');
+ }
+ function fallbackMove(automatic = false) {
   if (!active) return;
-  recommendation = true;
-  update(data => {
-   data.recommendations++;
-   return {recommendations: 1};
-  });
+  // Desk reports a completed transition after rendering the replacement list.
+  increment(automatic === true ? 'automaticFallbacks' : 'fallbackMoves');
+ }
+ function display(source, ids) {
+  const list = [...new Set(ids.filter(id => typeof id === 'string' && id))];
+  if (!list.length) { shown = undefined; return }
+  if (shown?.source === source && shown.ids.length === list.length &&
+      list.every((id,i) => shown.ids[i] === id)) return;
+  shown = {source, ids:list, converted:false};
+  increment('recommendationDisplays');
+ }
+ function recommended(ids, context) {
+  if (!active || !Array.isArray(ids)) return;
+  refresh();
+  if (desk === 'find' || desk === 'design') display(desk + '-' + context, ids);
  }
  function noResults(name) {
   if (!active || !searches.includes(name)) return;
-  recommendation = false;
+  clearDisplay();
   update(data => {
    data.noResults++;
    data.emptyByFeature[name]++;
    return {noResults: {[name]: 1}};
   });
  }
- function saved() {
-  if (!recommendation) return;
-  recommendation = false;
-  update(data => {
-   data.savedAfterRecommendation++;
-   return {recommendedSaves: 1};
-  });
+ // Only Discover's successful new bookmarks can convert. Metadata changes,
+ // backup imports and the generic atlas-saved notification are not saves.
+ function saved(id) {
+  if (!active || !id || credited.has(id)) return;
+  refresh();
+  const target = origin?.ids.includes(id) && $('#drawer:not([hidden]) [data-share]')?.dataset.share === id ? origin : shown;
+  if (!target || target.converted || !target.ids.includes(id)) return;
+  target.converted = true;
+  credited.add(id);
+  undo = {id, target};
+  increment('matchedSaves');
  }
- // Check the displayed count before a deliberate save. No item data is read.
- const savedCount = () => Number($('#dcEnter .dcCount')?.textContent || 0);
- let beforeSave;
- function prepareSave() {
-  if (!active || !recommendation) return;
-  beforeSave = savedCount();
-  setTimeout(() => { beforeSave = undefined }, 0);
+ function cancelSave(id) {
+  if (!active || !undo || undo.id !== id) return;
+  undo.target.converted = false;
+  undo = undefined;
+  credited.delete(id);
+  update(data => { if (data.matchedSaves) data.matchedSaves-- });
  }
- document.addEventListener('click', prepareSave, true);
- document.addEventListener('submit', prepareSave, true);
- window.addEventListener('atlas-saved', () => {
-  if (active && beforeSave !== undefined && savedCount() > beforeSave) saved();
-  beforeSave = undefined;
- });
  window.atlasMetrics = window.AtlasMetrics = Object.freeze({
   enabled: () => active,
-  recommended,
+  recommended, boardOpen, fallbackMove, saved, cancelSave,
   noResults: () => active && noResults($('#lineDesk[open]')?.dataset.page)
  });
 
@@ -150,24 +175,22 @@
   const next = $('header nav .current')?.dataset.go;
   if (next !== page && !$('#welcome')?.open && $('#loading')?.hidden) {
    page = next;
-   shown = undefined;
-   recommendation = false;
+   clearDisplay();
    visit(page);
   }
   const modal = $('#lineDesk');
   const mode = modal?.open ? modal.dataset.page : undefined;
   if (desk !== mode) {
    desk = mode;
-   if (desk) {
-    recommendation = false;
-    visit(desk);
-   }
+   if (desk || !shown?.ids.includes($('#drawer:not([hidden]) [data-share]')?.dataset.share)) clearDisplay();
+   if (desk) visit(desk);
   }
   const expanded = page === 'list' && !!$('.in17[open]');
   if (expanded && !intent) visit('intent');
   intent = expanded;
   const open = $('#finder')?.open;
   if (open && !searching) visit('search');
+  if (open !== searching) clearDisplay();
   searching = open;
   const source = open ? ($('#found .meta') && !$('#found .result') ? 'search' : '')
    : page === 'list' && !desk ?
@@ -178,17 +201,23 @@
    clearTimeout(timer);
    if (source) timer = setTimeout(() => noResults(source), 700);
   }
-  // A single continuous result display can convert at most once.
-  // Remember only the kind of display, never the item or DOM node.
-  const sourceType = $('#drawer:not([hidden]) .peerMatch button') ? 'peer'
-   : page === 'personal' && $('#designMatches .matchList button') ? 'personal'
-   : $('#other:not([hidden]) .lbRec article') ? 'library'
-   : $('#other:not([hidden]) .dcRank') ? 'neighbors'
-   : $('#other:not([hidden]) .dc-taste .dcAccent') ? 'taste' : '';
-  if (sourceType !== shown) {
-   shown = sourceType;
-   if (shown && !desk) recommended();
+  if (desk || open) return;
+  const drawer = $('#drawer:not([hidden])');
+  if (drawer) {
+   const id = drawer.querySelector('[data-share]')?.dataset.share;
+   if (shown?.ids.includes(id)) origin = shown;
+   else if (!origin?.ids.includes(id)) origin = undefined;
+   const peer = drawer.querySelector('.peerMatch [data-dc="edit"]');
+   display('peer', [peer?.dataset.arg]);
+   return;
   }
+  if (origin) { shown = origin; origin = undefined }
+  const ids = (selector,key='work') => Array.from(document.querySelectorAll(selector), el => el.dataset[key]);
+  if (page === 'personal') display('personal', ids('#designMatches .matchList [data-work]'));
+  else if ($('#other:not([hidden]) .lbRec')) display('library', ids('.lbRec article[data-u]','u'));
+  else if ($('#other:not([hidden]) .dcRank')) display('neighbors', ids('.dcRank [data-work]'));
+  else if ($('#other:not([hidden]) .dc-taste')) display('taste', ids('.dc-taste .dcLine [data-work]'));
+  else clearDisplay();
  }
  // Boot hides the loading state one microtask before selecting a deep-linked page.
  const observer = new MutationObserver(() => queueMicrotask(refresh));
@@ -222,7 +251,7 @@
   watch('#welcome', {attributeFilter:['open']});
   watch('#finder', {attributeFilter:['open']});
   watch('#drawer', {attributeFilter:['hidden']});
-  watch('#other', {subtree:true, childList:true, attributeFilter:['open']});
+  watch('#other', {subtree:true, childList:true, attributeFilter:['open','hidden']});
   watch('#lineDesk', {attributeFilter:['open', 'data-page']});
   for (const selector of ['#found','#detail']) watch(selector, {subtree:true, childList:true});
   refresh();

@@ -50,3 +50,21 @@
  .lbPrint img{width:100%;max-height:56vh;object-fit:contain}
  .lbPrint p{font-size:10pt;white-space:pre-wrap}.lbPrint small{color:#555}
 }
+
+.lbResume{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;margin:20px 0;padding:20px 0;border-block:1px solid #ffffff25}
+.lbResume>div{flex:1 1 270px;min-width:0;overflow-wrap:anywhere}
+.lbResume small{display:block;margin-top:5px;color:#bbc4d0}
+.lbResume [data-lb=resume],#dcEnter .lbContinue{color:var(--hot)}
+.lbResume [data-lb=forget]{font-size:13px;color:#bbc4d0}
+@media(max-width:800px){
+ body.onmap #dcEnter button.lbContinue{display:inline-flex;align-items:center;min-height:32px;white-space:nowrap}
+}
+
+@media(max-width:450px){
+ body.onmap #dcEnter:has(.lbContinue){gap:9px;align-items:flex-end}
+ body.onmap #dcEnter:has(.lbContinue) button{min-height:32px;align-items:center}
+ body.onmap #dcEnter button.lbContinue span{display:none}
+}
+@media(max-width:360px){
+ body.onmap #dcEnter:has(.lbContinue) .dcCount{display:none}
+}

@@ -647,7 +647,33 @@ const DrawingDesk=(()=>{
   return order.map(evidence).sort((a,b)=>vote(b)-vote(a)||b.shared.length-a.shared.length||
    Number(!!b.only.length)-Number(!!a.only.length))
  }
- let designUID='',designType=null,designIntent=designIntents[0];
+ let designUID='',designType=null,designIntent=designIntents[0],manualType=null;
+ let lastDesign=null,resumeDesign=null;
+ function designState(){
+  return modal.open&&screen==='design'&&lastDesign?{...lastDesign}:null
+ }
+ function restoreDesign(saved){
+  if(!saved||!by[saved.uid]?.main)return false;
+  designUID=saved.uid;
+  manualType=saved.manual&&[0,2,3].includes(saved.type)?saved.type:null;
+  designIntent=designIntents.find(x=>x[0]===saved.intent)||designIntents[0];
+  resumeDesign={...saved};open('design');return true
+ }
+ function publishDesign(peer='',wide=false){
+  lastDesign={uid:designUID,type:designType,intent:designIntent[0],manual:manualType!==null&&designType===manualType,peer,wide};
+  window.dispatchEvent(new CustomEvent('atlas:design-state',{detail:designState()}))
+ }
+ // Only explicit choices carry over to the next work. A held drawing
+ // remains available for inspection, after all supported alternatives.
+ function designRoute(packs,id,related,manual){
+  const opt=[2,3].filter(t=>packs[t-2]?.[id]?.[0]?.length);
+  if(related.length)opt.push(0);
+  const held=t=>!!t&&packs[t-2][id][2]==='hold';
+  const available=opt.filter(t=>!held(t));
+  const preferred=available[0]??opt[0]??null;
+  const type=opt.includes(manual)?manual:preferred;
+  return {opt,available,held,type,preferred}
+ }
  const studyCache={};
  function studyFile(file){
   return studyCache[file]??=fetch('./'+file+'.json').then(res=>{
@@ -656,6 +682,7 @@ const DrawingDesk=(()=>{
  }
  async function studio(){
   const holder=$('.ldSpace'),epoch=turn;
+  let restore=resumeDesign;resumeDesign=null;lastDesign=null;
   holder.innerHTML='<p role="status">작품 색인을 불러오고 있습니다.</p>';
   try{
    const data=await studyFile('semantic24');
@@ -732,21 +759,36 @@ const DrawingDesk=(()=>{
     pair.querySelectorAll('article').forEach((node,j)=>preview(node,j?i:focus,t));sync()
    }
    async function update(){
-    const token=++request,id=u[focus];designUID=id;intentBox.hidden=true;
+    const token=++request,id=u[focus];designUID=id;lastDesign=null;intentBox.hidden=true;
     $('#dsControls25').replaceChildren();state.textContent='비교할 자료를 확인하고 있습니다.';pair.replaceChildren();choices.replaceChildren();types.replaceChildren();
     const packs=await Promise.all([2,3].map(t=>studyFile('design24-'+t).catch(()=>null)));
     if(token!==request||turn!==epoch||!holder.isConnected)return;
-    const opt=[2,3].filter(t=>packs[t-2]?.[id]);
-    if(related[focus].length)opt.push(0);
-    if(!opt.length){designType=null;if(!packs.includes(null))window.AtlasMetrics?.noResults();state.textContent=packs.includes(null)?'도면 자료를 불러오지 못했습니다. 연결을 확인해 주세요.':'비교에 필요한 도면과 분류 단서가 부족해 추천을 보류했습니다.';return}
-    types.replaceChildren(...opt.map(t=>new Option(t?labels[t]+' + 설명문':'설명문과 분류',t)));
-    const t=opt.includes(designType)&&designType!==null?designType:opt[0];types.value=String(t);
-    function paint(){
+    const route=designRoute(packs,id,related[focus],manualType),{opt,type:t}=route;
+    const resume=restore?.uid===id&&restore.type===t?restore:null;restore=null;
+    const controls=$('#dsControls25');
+    controls.hidden=false;
+    if(!opt.length){
+     designType=null;
+     types.add(new Option('자료 없음',''));types.disabled=true;
+     controls.innerHTML=btn('detail','기준작 상세 보기','data-uid="'+id+'"');
+     if(!packs.includes(null))publishDesign();
+     if(!packs.includes(null))window.AtlasMetrics?.noResults();state.textContent=packs.includes(null)?'도면 자료를 불러오지 못했습니다. 연결을 확인해 주세요.':'비교에 필요한 도면과 분류 단서가 부족해 추천을 보류했습니다.';return}
+    types.disabled=false;
+    types.replaceChildren(...opt.map(t=>new Option(t?labels[t]+(route.held(t)?' · 보류':' + 설명문'):'설명문과 분류',t)));
+    if(opt.length>1)types.add(new Option('자동 선택','auto'));
+    types.value=String(t);
+    function changeType(value){
+     const fromHold=route.held(designType);
+     manualType=value==='auto'?null:+value;
+     types.value=String(manualType??route.preferred);paint();
+     if(fromHold&&!route.held(designType))window.AtlasMetrics?.fallbackMove?.()
+    }
+    function paint(saved){
      const k=+types.value;designType=k;
      const [ids,why,grade,features]=k?packs[k-2][id]:[related[focus],'','text',[]];
      const held=grade==='hold',items=ids.map((j,n)=>({j,n,key:k+id+u[j],f:features[n]}));
-     let expanded=!held,current=-1,other=false,byIntent=false;
-     const controls=$('#dsControls25');
+     const restored=items.find(x=>u[x.j]===saved?.peer);
+     let expanded=!held||!!restored,current=-1,other=false,byIntent=false;
      let wide=null, serial=0, scopeMessage='', lastDisplay='';
      controls.hidden=false;intentBox.hidden=false;
      intentBox.onclick=e=>{
@@ -756,7 +798,7 @@ const DrawingDesk=(()=>{
       for(const b of intentBox.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===e.target));
       render()
      };
-     function render(keep=-1){
+     function render(keep=-1,reopen=false){
       choices.replaceChildren();controls.replaceChildren();
       const ratings=Object.values(prefs.rows),w=weigh25(ratings),priority=axes25.filter((_,i)=>w[i]>0).sort((a,b)=>w[axes25.indexOf(b)]-w[axes25.indexOf(a)]);
       const custom=k&&prefs.active&&ratings.length>0;
@@ -788,9 +830,12 @@ const DrawingDesk=(()=>{
          if(matches.length)wide=matches.slice(0,5);
          else{scopeMessage='추가로 확인할 수 있는 작품이 없습니다.';window.AtlasMetrics?.noResults()}
         }catch{if(click!==serial||!trigger.isConnected)return;scopeMessage='추가 검색 자료를 불러오지 못했습니다. 다시 시도해 주세요.'}
-        current=-1;render();controls.querySelector('#dsIntentWide')?.focus({preventScroll:true})
+        const restoredWide=reopen&&wide?wide.find(x=>u[x.j]===saved.peer):null;
+        current=-1;render(restoredWide?.n);
+        if(!reopen)controls.querySelector('#dsIntentWide')?.focus({preventScroll:true})
        };
        controls.append(trigger);
+       if(reopen){trigger.click();return}
        if(wide)ordered=wide
       }
       if(!wide&&expanded&&linked&&ranked.some((row,i)=>row.n!==baseline[i].n)){
@@ -802,7 +847,7 @@ const DrawingDesk=(()=>{
        controls.append(toggle)
       }
       const top=ordered[0];
-      const blurb=held?'공간이나 설계 방법이 충분히 닮은 작품을 찾지 못해 추천을 보류했습니다.':
+      const blurb=held?labels[k]+'에서 공간 구성이나 설계 방법이 충분히 닮은 작품을 찾지 못해 추천을 보류했습니다.':
        !k?'작품 설명에서 공통 단서를 찾았습니다. 도면은 대조하지 않았습니다.':
        custom&&top.n!==0?'이 기기에 남긴 판단을 반영했습니다.':
        grade==='checked'?'두 AI 평가자가 모두 참고할 만하다고 본 작품을 먼저 표시합니다.':
@@ -821,13 +866,24 @@ const DrawingDesk=(()=>{
        if(!k)summary+=' 도면은 대조하지 않았습니다.'
       }
       if(wide)summary=designIntent[1]+' · '+labels[k]+' '+Object.keys(packs[k-2]).length.toLocaleString('ko-KR')+'장 중 관련 분류 단서가 있는 다른 작품입니다. 실제 공간 관계는 도면에서 확인해 주세요.';
+      if(!wide&&!held&&route.held(opt[0])&&manualType!==k){
+       summary=(k?'평면 추천을 보류해 단면으로 비교합니다. ':'도면 추천을 보류했습니다. ')+summary
+      }
       if(scopeMessage)summary=scopeMessage+' '+summary;
       state.textContent=summary+(packs.includes(null)?' 일부 도면 자료를 읽지 못했습니다.':'');
       if(k&&!wide){
        const button=(text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;controls.append(b);return b};
        if(held){
-        const toggle=button(expanded?'비교 후보 접기':'비교 후보만 살펴보기',()=>{expanded=!expanded;render()});
-        toggle.setAttribute('aria-expanded',String(expanded))
+        for(const alt of route.available){
+         const count=alt?packs[alt-2][id][0].length:related[focus].length;
+         const name=alt?labels[alt]+' 추천':'설명문 후보';
+         const jump=button(name+' '+count+'개 보기',()=>{changeType(String(alt));types.focus({preventScroll:true})});
+         jump.className='dsAlternative';
+        }
+        if(route.available.includes(0))state.textContent+=' 설명문 후보는 도면으로 대조하지 않았습니다.';
+        const toggle=button(expanded?'비교 후보 접기':'비교 후보만 살펴보기',()=>{expanded=!expanded;render();controls.querySelector('[aria-expanded]')?.focus({preventScroll:true})});
+        toggle.setAttribute('aria-expanded',String(expanded));
+        controls.insertAdjacentHTML('beforeend',btn('detail','기준작 상세 보기','data-uid="'+id+'"'))
        }
        if(ratings.length){
         const toggle=button('내 기준 적용',()=>{prefs.active=!prefs.active;keepPrefs();render()});
@@ -842,14 +898,15 @@ const DrawingDesk=(()=>{
        }
       }
       if(!expanded&&!wide){
-       if(!lastDisplay)window.AtlasMetrics?.noResults();
-       lastDisplay='held';pair.replaceChildren();current=-1;return
+       if(!lastDisplay)window.AtlasMetrics?.noResults();else window.AtlasMetrics?.recommended([]);
+       lastDisplay='held';pair.replaceChildren();current=-1;publishDesign();return
       }
       const selected=ordered.find(x=>x.n===keep)||top;
       function activate(row,b){
        for(const node of choices.children)node.setAttribute('aria-pressed',node===b?'true':'false');
        const ai=k&&!held&&grade!=='ranked'&&row.n===0;
        if(current!==row.n){compare(row,k,row.n===0&&!held?why:'',ai,held&&!wide);current=row.n}
+       publishDesign(u[row.j],!!wide);
        pair.querySelector('.dsRate')?.remove();
        if(!k||wide)return;
        const bar=document.createElement('div');bar.className='dsRate';
@@ -889,19 +946,20 @@ const DrawingDesk=(()=>{
       });
       activate(selected,activeButton);
       const display=(wide?'more':'base')+ordered.map(r=>r.n).join(',');
-      if(keep<0&&(!held||wide)&&lastDisplay!==display)window.AtlasMetrics?.recommended();
+      window.AtlasMetrics?.recommended(!held||wide?ordered.map(row=>u[row.j]):[],u[focus]+'-'+k);
       lastDisplay=display;
       if(keep<0)choices.scrollLeft=0;
       else if(choices.scrollWidth>choices.clientWidth){const dx=activeButton.getBoundingClientRect().left-choices.getBoundingClientRect().left;choices.scrollLeft+=dx}
      }
-     render()
+     render(restored?.n,!!(saved?.wide&&saved.peer&&k&&designIntent!==designIntents[0]))
     }
-    types.onchange=()=>{designType=+types.value;paint()};paint()
+    types.onchange=()=>changeType(types.value);paint(resume);
+    if(!resume&&manualType!==t&&route.held(opt[0])&&!route.held(t))window.AtlasMetrics?.fallbackMove?.(true)
    }
    function populate(){
     const term=field.value.trim().toLowerCase(),hits=term?list.filter(it=>it.s.includes(term)):list;
     next.hidden=true;
-    if(!hits.length){++request;intentBox.hidden=true;window.AtlasMetrics?.noResults();$('#dsControls25').replaceChildren();sel.replaceChildren();types.replaceChildren();state.textContent='일치하는 작품이 없습니다.';pair.replaceChildren();choices.replaceChildren();return}
+    if(!hits.length){++request;lastDesign=null;intentBox.hidden=true;window.AtlasMetrics?.noResults();$('#dsControls25').replaceChildren();sel.replaceChildren();types.replaceChildren();state.textContent='일치하는 작품이 없습니다.';pair.replaceChildren();choices.replaceChildren();return}
     if(!hits.some(it=>it.i===focus))focus=hits[0].i;
     const pageSize=120;
     let offset=Math.floor(hits.findIndex(it=>it.i===focus)/pageSize)*pageSize;
@@ -955,7 +1013,7 @@ const DrawingDesk=(()=>{
    mode=el.dataset.mode;update()
   };
   $('#ldInclude').onchange=e=>{include=e.target.checked;update()};
-  $('#ldType').onchange=e=>{cue='';include=false;type=+e.target.value;if(!source)part=-1;kind=0;$('#ldKindBox').innerHTML=kindSelect();update()};
+  $('#ldType').onchange=e=>{cue='';include=false;type=+e.target.value;manualType=type===1?null:type;if(!source)part=-1;kind=0;$('#ldKindBox').innerHTML=kindSelect();update()};
   for(const el of modal.querySelectorAll('[data-lens]'))el.onchange=()=>{filters[el.dataset.lens]=el.value;update()};
   $('#ldRegions').onclick=e=>{
    const b=e.target.closest('[data-part]');if(!b)return;
@@ -1331,7 +1389,7 @@ const DrawingDesk=(()=>{
     const note=graphNote+(x.flag?'<small class="ldTint">'+DrawingRelations.names[x.flag]+' 후보</small> ':'')+(x.kind?'<p class="ldKind">'+AtlasFragments.names[x.kind]+' 후보</p>':'')+(x.region?'<small>복합 도판에서 추출</small> ':'')+(x.box?'<small class="ldTint">일부 구역 비교</small> ':'')+(wishes.length?'<p class="ldMatch">'+(x.matches.length?'일치　'+x.matches.map(Four.tag).join(' · '):'선택 조건 일치 없음')+'</p>':'');
     return '<article>'+sheet(flowActive?{...x,box:null}:x)+title(x.u)+note+(similar?'<p>가까운 특징　'+similar+'</p>':'')+'<div class="ldActions">'+pick(x.u)+'<button data-shelf="item" data-kind="'+type+'" data-uid="'+x.u+'">도면 담기</button>'+btn('seed','기준으로','data-uid="'+x.u+'"')+(type!==1?btn('region','영역 비교','data-uid="'+x.u+'"'):'')+'</div></article>'
    }).join('');
-   if(list.length&&(query||wishes.length))window.AtlasMetrics?.recommended();
+   window.AtlasMetrics?.recommended(query||wishes.length?list.map(x=>x.u):[],type+'-'+(queryUID||''));
    sync();hydrate()
   }catch(e){if(seq===turn){heading.textContent='도면 색인을 불러오지 못했습니다';results.innerHTML=btn('retry','다시 시도')}}
  }
@@ -1591,7 +1649,6 @@ const DrawingDesk=(()=>{
    case 'region':compareRegion(type,u||'',u?null:source,u?null:crop?.map(n=>n/640));break;
    case 'design':
     designUID=u||(modal.open&&screen==='find'?queryUID:'')||designUID;
-    if(screen==='find'&&modal.open)designType=type===1?null:type;
     open('design');break;
    case 'toDrawing':case 'seed':{
     const u=cmd==='toDrawing'?designUID:el.dataset.uid;
@@ -1624,14 +1681,17 @@ const DrawingDesk=(()=>{
  },true);
  modal.onkeydown=e=>e.stopPropagation();
  modal.onpaste=e=>{if(screen==='find'&&e.clipboardData.files[0]){e.preventDefault();load(e.clipboardData.files[0])}};
- modal.onclose=()=>{if(modal.open)return;designIntent=designIntents[0];if(sort==='explore19')sort='all';++turn;reset();clean();modal.replaceChildren()};
+ modal.onclose=()=>{if(modal.open)return;manualType=null;designIntent=designIntents[0];if(sort==='explore19')sort='all';++turn;reset();clean();modal.replaceChildren()};
  let deep=true;
  function initial(){
   if(!deep)return;
   deep=false;
   const params=new URLSearchParams(location.search),page=params.get('desk');
-  if(page==='design'&&by[params.get('work')]?.main)designUID=params.get('work');
+  if(page==='design'){
+   if(by[params.get('work')]?.main)designUID=params.get('work');
+   if(['0','2','3'].includes(params.get('type')))manualType=+params.get('type')
+  }
   if(params.get('view')==='list'&&['find','board','design'].includes(page))open(page)
  }
- return {init:read,toolbar,work,sync,pick,initial}
+ return {init:read,toolbar,work,sync,pick,initial,designState,restoreDesign}
 })();

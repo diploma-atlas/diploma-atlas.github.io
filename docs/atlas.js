@@ -3161,7 +3161,7 @@ async function init(){
  let resp=await fetch('atlas.json');if(!resp.ok)throw Error(resp.status);D=await resp.json();T=D.themes;K=Object.keys(T);K.forEach((k,i)=>T[k][2]=colors[i]);S=D.sources;targets=[];all=D.rows;for(const r of all)if(r.grade){if(!selections.has(r.id))selections.set(r.id,[]);selections.get(r.id).push(r)}
  for(const group of selections.values())group.sort((a,b)=>gradeKeys.indexOf(a.grade)-gradeKeys.indexOf(b.grade));
  by=Object.fromEntries(D.rows.map(d=>[d.uid,d]));
- await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();DrawingDesk.init();Folio.init();startMap()
+ await Promise.allSettled([document.fonts.load('550 14px Pre'),document.fonts.load('400 15px Mono'),document.fonts.load('400 50px Display')]);spread();indexBranches();restoreDesign();Discover.init();DrawingDesk.init();Folio.init();AtlasLibrary.init();startMap()
 }
 
 let netMetric='n',netPreview='';

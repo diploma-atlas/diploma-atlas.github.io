@@ -5,6 +5,13 @@ window.AtlasLibrary=(()=>{
  const valid=u=>typeof u==='string'&&/^[0-9a-f]{8}$/.test(u);
  const same=(x,u,t)=>x.uid===u&&x.t===t;
  const blank=()=>({version:1,active:0,boards:[{name:'첫 보드',items:[]}]});
+ function cleanDesign(d){
+  if(typeof d?.intent!=='string'||!valid(d?.uid)||![null,0,2,3].includes(d.type)||!Object.hasOwn(intents,d.intent))return null;
+  return {uid:d.uid,type:d.type,intent:d.intent,manual:d.manual===true,peer:valid(d.peer)?d.peer:null,wide:d.wide===true}
+ }
+ function cleanPrefs(p){
+  return p&&['saved','board'].includes(p.source)?{source:p.source,other:p.other===true,unseen:p.unseen!==false}:null
+ }
  function validate(data){
   if(data?.version!==1||!Array.isArray(data.boards)||!data.boards.length||!Number.isInteger(data.active)||!data.boards[data.active])throw Error();
   const names=new Set();
@@ -16,7 +23,8 @@ window.AtlasLibrary=(()=>{
     if(!valid(uid)||![0,1,2,3].includes(t)||![1,2,3].includes(size)||typeof note!=='string'||note.length>1200||keys.has(uid+t))throw Error();
     keys.add(uid+t);return {uid,t,size,note}
    });
-   return {name:b.name,items}
+   const resume=cleanDesign(b.resume),prefs=cleanPrefs(b.prefs);
+   return {name:b.name,items,...(resume?{resume}:{}),...(prefs?{prefs}:{})}
   });
   return {version:1,active:data.active,boards}
  }
@@ -41,6 +49,7 @@ window.AtlasLibrary=(()=>{
   catch{readOnly=true}
  }
  function persist(){
+  syncHome();
   try{
    if(readOnly||stored!==(localStorage.getItem(key)||''))throw Error();
    const text=JSON.stringify(state);localStorage.setItem(key,text);stored=text;unsaved=false;
@@ -52,6 +61,40 @@ window.AtlasLibrary=(()=>{
    return false
   }
  }
+ const intents={all:'기본 추천',mass:'매스 구성·배치',inside:'내부 공간 연결',flow:'동선·진입',court:'중정·외부 공간',section:'단면·층간 관계',structure:'구조·구축',reuse:'기존 건축 개입'};
+ function pickBoard(reopen=false){
+  const b=board();
+  ({source,other,unseen}=b.prefs||{source:b.items.length?'board':'saved',other:false,unseen:true});
+  limit=6;
+  if(reopen&&b.items.length)window.AtlasMetrics?.boardOpen?.(b.items.map(i=>i.uid))
+ }
+ function rememberPrefs(){
+  board().prefs={source,other,unseen};persist()
+ }
+ function continueHere(){
+  load();
+  const d=board().resume;
+  if(!d){go('library');return}
+  if(!DrawingDesk?.restoreDesign?.({...d})){
+   go('library');toast('이전에 보던 작품을 열 수 없습니다. 보드에서 다른 작품을 선택해 주세요.')
+  }
+ }
+ function resumeLine(b){
+  const d=b.resume;
+  if(!d)return '';
+  return '<div class="lbResume"><div><strong>'+esc(name(d.uid))+'</strong><small>'+
+   esc([kinds[d.type]||'작품',intents[d.intent],d.wide?'넓혀 보기':'',d.peer&&by.has(d.peer)?name(d.peer)+'와 비교':''].filter(Boolean).join(' · '))+
+   '</small></div>'+button('resume','지난 탐색 이어보기')+button('forget','비교 기록 지우기','aria-label="이 보드의 지난 탐색 기록 지우기"')+'</div>'
+ }
+ window.addEventListener('atlas:design-state',ev=>{
+  const d=cleanDesign(ev.detail);if(!d)return;
+  load();
+  if(JSON.stringify(d)===JSON.stringify(board().resume))return;
+  board().resume=d;persist();
+  if(live()){
+   const row=host.querySelector('.lbLast');if(row)row.innerHTML=resumeLine(board())
+  }
+ });
  function has(uid,t=0){load();return board().items.some(x=>same(x,uid,+t))}
  function add(uid,t=0){
   load();t=Number(t);
@@ -63,7 +106,7 @@ window.AtlasLibrary=(()=>{
   return true
  }
  function exportFile(){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(state,(k,v)=>k==="resume"?undefined:v)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='diploma-atlas-boards.json';
   a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
  }
@@ -76,9 +119,9 @@ window.AtlasLibrary=(()=>{
    for(const b of incoming.boards){
     const name=b.name;let i=2;
     while(used.has(b.name))b.name=name.slice(0,38)+' ('+(i++)+')';
-    used.add(b.name)
+    delete b.resume;used.add(b.name)
    }
-   state.active=state.boards.length+incoming.active;state.boards.push(...incoming.boards);
+   state.active=state.boards.length+incoming.active;state.boards.push(...incoming.boards);pickBoard();
    if(persist())toast(incoming.boards.length+'개 보드를 추가했습니다.');
    if(live())render()
   }catch{toast('보드 백업 파일을 확인해 주세요.')}
@@ -179,13 +222,14 @@ window.AtlasLibrary=(()=>{
   host.innerHTML='<div class="lbRoot"><div class="lbTop"><h2>레퍼런스 보드 <span>'+items.length+'</span></h2>'+
    '<div class="lbLine">'+button('export','전체 내보내기')+button('import','불러오기')+
    '<input type="file" hidden accept=".json" data-import>'+button('print','인쇄·PDF',items.length?'':'disabled')+'</div></div>'+
-   '<p>보드와 메모는 이 브라우저에 보관합니다. 내보내면 모든 보드의 작품 번호와 메모가 JSON 파일에 저장됩니다.</p>'+
+   '<p>보드와 메모는 이 브라우저에 보관합니다. 프로젝트별로 보드를 만들면 추천 조건과 마지막으로 비교한 작품을 기억합니다. 내보낼 때는 작품 번호, 메모, 추천 조건을 담고 지난 비교 기록은 제외합니다.</p>'+
    '<p role="alert" class="lbWarn"'+(readOnly||unsaved?'':' hidden')+'>기기에 기록을 저장할 수 없습니다. 닫기 전에 내보내세요.</p>'+
    '<div class="lbBar"><div class="lbLine"><select aria-label="현재 보드" data-board>'+options(state.boards.map((_,i)=>i),i=>state.boards[i].name)+'</select>'+
    button('create','새 보드')+button('rename','이름 변경')+button('delete','보드 삭제')+'</div>'+
    '<div class="lbLine">'+(pending.length?'<select data-pick aria-label="보드에 담을 저장 작품">'+options(pending,name)+'</select>'+button('pick','보드에 담기'):'')+
    (items.length&&api.drawings?button('gallery','도면 모아보기'):'')+'</div></div>'+
    '<form class="lbLine" hidden><input required maxlength="48" aria-label="보드 이름" placeholder="보드 이름"><button type="submit">확인</button>'+button('cancel','취소')+'</form>'+
+   '<div class="lbLast">'+resumeLine(b)+'</div>'+
    (!items.length?'<p class="lbEmpty">작품이나 도면에서 ‘보드에 담기’를 누르면 여기에 모입니다. 같은 작품의 평면도와 단면도를 따로 담고 메모할 수 있습니다.</p>':'')+
    '<div class="lbGrid">'+items.map(card).join('')+'</div>'+suggestions(saved)+'</div>';
   host.querySelector('[data-board]').value=state.active;
@@ -212,11 +256,13 @@ window.AtlasLibrary=(()=>{
     form.hidden=false;form.dataset.action=cmd;
     form.querySelector('input').value=cmd==='rename'?board().name:'';
     form.querySelector('input').select();return;
+   case 'resume':return continueHere();
+   case 'forget':delete board().resume;persist();render('[data-board]');return;
    case 'cancel':form.hidden=true;return;
    case 'delete':
     if(!confirm('‘'+board().name+'’ 보드와 안에 적은 메모를 삭제할까요? 저장한 작품은 유지됩니다.'))return;
     state.boards.splice(state.active,1);state.active=0;
-    if(!state.boards.length)state=blank();persist();break;
+    if(!state.boards.length)state=blank();pickBoard();persist();break;
    case 'export':return exportFile();
    case 'import':return host.querySelector('[data-import]').click();
    case 'print':return printBoard();
@@ -230,7 +276,7 @@ window.AtlasLibrary=(()=>{
    case 'open':return api.open(u);
    case 'plate':return api.viewPlate(u,items[ix].t);
    case 'save':if(!api.saved(u))api.save(u);break;
-   case 'similar':case 'different':other=cmd==='different';limit=6;break;
+   case 'similar':case 'different':other=cmd==='different';limit=6;rememberPrefs();break;
    case 'more':limit+=6;break;
    default:return
   }
@@ -240,10 +286,11 @@ window.AtlasLibrary=(()=>{
   const el=ev.target,a=el.dataset;
   if(a.import!==undefined)return importFile(el.files[0]);
   if(a.size!==undefined){board().items[+a.size].size=+el.value;persist();el.closest('article').className='lbItem lbSpan'+el.value;return}
-  if(a.board!==undefined){state.active=+el.value;persist()}
+  if(a.board!==undefined){state.active=+el.value;pickBoard(true);persist()}
   else if(a.basis!==undefined)source=el.value;
   else if(a.unseen!==undefined)unseen=el.checked;
   else return;
+  if(a.board===undefined)rememberPrefs();
   limit=6;render(a.unseen!==undefined?'[data-unseen]':a.board!==undefined?'[data-board]':'[data-basis]')
  }
  function submit(ev){
@@ -251,12 +298,12 @@ window.AtlasLibrary=(()=>{
   const f=ev.target,v=f.querySelector('input').value.trim();
   if(!v||state.boards.some((b,i)=>b.name===v&&(f.dataset.action==='create'||i!==state.active))){toast('다른 보드 이름을 입력해 주세요.');return}
   if(f.dataset.action==='create'){
-   state.active=state.boards.push({name:v,items:[]})-1
+   state.active=state.boards.push({name:v,items:[],prefs:{source:'board',other:false,unseen:true}})-1;pickBoard()
   }else board().name=v;
   persist();render('[data-board]')
  }
  function mount(container,newApi){
-  load();host=container;api=newApi;cache=null;
+  load();pickBoard(true);host=container;api=newApi;cache=null;
   by=new Map(api.rows.map(r=>[r.uid,r]));
   host.onclick=click;host.onchange=change;host.onsubmit=submit;
   host.oninput=ev=>{
@@ -286,7 +333,23 @@ window.AtlasLibrary=(()=>{
  }
  window.addEventListener('atlas-saved',()=>{if(live())render()});
  window.addEventListener('storage',ev=>{
-  if(ev.key===key&&!unsaved){state=null;readOnly=false;load();if(live())render()}
+  if((ev.key===key||ev.key===null)&&!unsaved){state=null;readOnly=false;load();pickBoard();syncHome();if(live())render()}
  });
- return {mount,add,has}
+ function syncHome(){
+  const b=board(),home=document.getElementById('dcEnter');
+  if(!home)return;
+  let link=home.querySelector('.lbContinue');
+  if(!b.resume&&!b.items.length){link?.remove();return}
+  if(link?.dataset.kind===(b.resume?'design':'board')&&link.title.startsWith(b.name+' · '))return;
+  if(!link){
+   link=document.createElement('button');link.type='button';link.className='lbContinue';
+   link.onclick=continueHere;home.append(link)
+  }
+  link.innerHTML=b.resume?'<span>지난 탐색&nbsp;</span>이어보기':'<span>보드&nbsp;</span>이어보기';
+  link.dataset.kind=b.resume?'design':'board';
+  link.title=b.name+' · '+link.textContent;
+  link.setAttribute('aria-label',link.title)
+ }
+ function init(){load();syncHome()}
+ return {mount,add,has,init}
 })();

@@ -42,7 +42,7 @@
     for (const [group,names] of Object.entries(known)) {
       for(const name of names) if(d?.[group]?.[name]===1) (payload[group]??={})[name]=1;
     }
-    for (const name of ['recommendations','recommendedSaves']) if(d?.[name]===1) payload[name]=1;
+    // The legacy receiver cannot distinguish verified saves from earlier estimates.
     returning();
     submit(payload);
   });
@@ -53,7 +53,7 @@
     const button=document.createElement('button'), description=document.createElement('p');
     button.type='button';
     button.textContent=saved()?'운영자에게 통계 공유 중지':'운영자에게 통계 공유하기';
-    description.textContent='선택 사항입니다. 공유를 켠 뒤 발생한 기능별 방문, 검색 결과 없음, 추천, 저장 및 7일 내 재방문 횟수만 '+url.hostname+'에 보냅니다. 요청 과정에서 서버가 IP 주소를 볼 수 있습니다. 집계기는 IP나 개별 식별자를 기록하지 않습니다. 공유를 중지해도 이미 합산한 횟수는 남습니다.';
+    description.textContent='선택 사항입니다. 공유를 켠 뒤 발생한 기능별 방문, 검색 결과 없음, 공유 시작 및 7일 내 첫 재방문 횟수만 '+url.hostname+'에 보냅니다. 추천과 저장, 보드 재열람, 보류 후 전환은 기기에서만 집계합니다. 요청 과정에서 서버가 IP 주소를 볼 수 있습니다. 집계기는 IP나 개별 식별자를 기록하지 않습니다. 공유를 중지해도 이미 합산한 횟수는 남습니다.';
     button.onclick=()=>{
       try {
         if(saved()) localStorage.removeItem(storageKey);

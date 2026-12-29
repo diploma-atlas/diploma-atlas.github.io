@@ -321,3 +321,5 @@ html:has(#lineDesk[open]){overflow:hidden}
 @media(max-width:525px){#dsIntent div{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dsGuide .dsBasis{display:block;font-size:14px;margin-bottom:4px;overflow-wrap:anywhere}
 .dsTable mark{color:inherit;background:transparent;text-decoration:underline #ff997c;text-underline-offset:.22em}
+
+#lineDesk #dsControls25 button.dsAlternative{color:#ff997c;border-color:currentColor;min-height:44px}

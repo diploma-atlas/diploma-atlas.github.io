@@ -47,9 +47,9 @@ const Discover=(()=>{
   n.round=Number.isSafeInteger(v.round)&&v.round>=0?v.round:0;return n
  }
  let edited=false;
- function save(message,quick){
+ function save(message,quick,newId,undone){
   if(el('dcEditor')?.open)edited=true;
-  try{localStorage.setItem(key,JSON.stringify(db));if(message)notify(message,quick)}
+  try{localStorage.setItem(key,JSON.stringify(db));if(newId)window.AtlasMetrics?.saved?.(newId);if(undone)window.AtlasMetrics?.cancelSave?.(undone);if(message)notify(message,quick)}
   catch{notify('기기에 저장하지 못했어요. 화면을 닫기 전에 백업을 내려받으세요.')}
   sync();window.dispatchEvent(new Event('atlas-saved'))
  }
@@ -136,7 +136,7 @@ const Discover=(()=>{
   const item={kind:'save',group:(['saved','taste','discover'].includes(tab)&&group)||db.groups[0],tags:[],note:''};
   db.items[u]=item;
   if(!el('drawer').hidden)edited=true;
-  save(item.group+'에 저장했어요',{u,item,button})
+  save(item.group+'에 저장했어요',{u,item,button},u)
  }
  function edit(u,kind){
   dismiss();
@@ -157,11 +157,12 @@ const Discover=(()=>{
   form.onsubmit=ev=>{
    ev.preventDefault();const f=new FormData(form),g=f.get('newGroup').trim()||f.get('group');
    if(!db.groups.includes(g))db.groups.push(g);
+   const newId=db.items[u]?null:u;
    db.items[u]={kind:f.get('kind'),likedAt:likedAt(u,f.get('kind')),tags:f.get('kind')==='like'?f.getAll('reason'):[],group:g,note:f.get('memo').trim()};
    if(group&&tab==='saved')group=g;
    if(!picks.length)pair=[];
    if(focusTag&&!Object.values(db.items).some(a=>a.kind==='like'&&(!group||a.group===group)&&(a.tags.includes(focusTag)||!a.tags.length)))draft='';
-   save('‘'+g+'’에 저장했어요.');box.close()
+   save('‘'+g+'’에 저장했어요.',null,newId);box.close()
   };
   box.showModal();box.scrollTop=0
  }
@@ -578,7 +579,7 @@ const Discover=(()=>{
     if(!recent||recent.u!==x||recent.item!==db.items[x]){dismiss();break}
     recent.button?.focus({preventScroll:true});
     if(cmd==='customize'){edit(x);break}
-    delete db.items[x];save('저장을 취소했어요.');
+    delete db.items[x];save('저장을 취소했어요.',null,null,x);
     if(tab==='saved'&&el('drawer').hidden)render(false);
     break
    }
